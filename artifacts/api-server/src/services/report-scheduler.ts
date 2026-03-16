@@ -165,6 +165,14 @@ async function generateReportData(companyId: number, reportType: string, filters
   return [];
 }
 
+function sanitizeCsvValue(val: string): string {
+  const dangerous = ["=", "+", "-", "@", "\t", "\r"];
+  if (dangerous.some(c => val.startsWith(c))) {
+    return "'" + val;
+  }
+  return val;
+}
+
 function createAttachment(rows: any[], filename: string, format: string) {
   if (format === "xlsx") {
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -182,7 +190,8 @@ function createAttachment(rows: any[], filename: string, format: string) {
   const csvLines = [
     "\uFEFF" + headers.join(","),
     ...rows.map(r => headers.map(h => {
-      const val = r[h] == null ? "" : String(r[h]);
+      const raw = r[h] == null ? "" : String(r[h]);
+      const val = sanitizeCsvValue(raw);
       return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
     }).join(","))
   ];

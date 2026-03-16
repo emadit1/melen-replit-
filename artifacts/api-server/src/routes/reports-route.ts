@@ -847,20 +847,29 @@ router.patch("/reports/scheduled/:id", authMiddleware, requireRole("admin", "sup
       return res.status(403).json({ message: "ليس لديك صلاحية تعديل هذا الجدول" });
     }
 
-    if (req.body.recipients !== undefined && Array.isArray(req.body.recipients)) {
-      for (const r of req.body.recipients) {
-        if (!r.email || !r.email.includes("@")) {
-          return res.status(400).json({ message: "بريد إلكتروني غير صالح في قائمة المستلمين" });
-        }
+    if (req.body.schedule !== undefined) {
+      const validSchedules = ["daily", "weekly", "monthly"];
+      if (!validSchedules.includes(req.body.schedule)) {
+        return res.status(400).json({ message: "جدول غير صالح. الخيارات: daily, weekly, monthly" });
       }
-      const emails: string[] = req.body.recipients.map((r: any) => r.email);
-      const validUsers = await db.execute(sql`
-        SELECT email FROM users WHERE company_id = ${companyId} AND email = ANY(${sql.raw(`ARRAY[${emails.map(e => `'${e.replace(/'/g, "''")}'`).join(",")}]`)}) AND is_active = true
-      `);
-      const validEmails = new Set((validUsers.rows as any[]).map((r: any) => r.email));
-      const invalid = emails.filter((e: string) => !validEmails.has(e));
-      if (invalid.length > 0) {
-        return res.status(400).json({ message: `مستلمون غير مسجلين في النظام: ${invalid.join(", ")}` });
+    }
+
+    if (req.body.recipients !== undefined && Array.isArray(req.body.recipients)) {
+      if (req.body.recipients.length > 0) {
+        for (const r of req.body.recipients) {
+          if (!r.email || !r.email.includes("@")) {
+            return res.status(400).json({ message: "بريد إلكتروني غير صالح في قائمة المستلمين" });
+          }
+        }
+        const emails: string[] = req.body.recipients.map((r: any) => r.email);
+        const validUsers = await db.execute(sql`
+          SELECT email FROM users WHERE company_id = ${companyId} AND email = ANY(${sql.raw(`ARRAY[${emails.map(e => `'${e.replace(/'/g, "''")}'`).join(",")}]`)}) AND is_active = true
+        `);
+        const validEmails = new Set((validUsers.rows as any[]).map((r: any) => r.email));
+        const invalid = emails.filter((e: string) => !validEmails.has(e));
+        if (invalid.length > 0) {
+          return res.status(400).json({ message: `مستلمون غير مسجلين في النظام: ${invalid.join(", ")}` });
+        }
       }
     }
 
