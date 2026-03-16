@@ -1,0 +1,364 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import { tickets, users, departments, notes, auditLogs } from "@workspace/db";
+import { eq, and, or, like, sql, desc, count } from "drizzle-orm";
+import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
+import { authMiddleware } from "../middleware/auth";
+
+const router: IRouter = Router();
+
+router.get("/tickets", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const { status, priority, department_id, assigned_to, search, page = "1", limit = "20" } = req.query;
+    const pageNum = parseInt(page as string) || 1;
+    const limitNum = parseInt(limit as string) || 20;
+    const offset = (pageNum - 1) * limitNum;
+
+    let conditions: any[] = [eq(tickets.company_id, companyId)];
+
+    if (status && status !== "all") conditions.push(eq(tickets.status, status as string));
+    if (priority) conditions.push(eq(tickets.priority, priority as string));
+    if (department_id) conditions.push(eq(tickets.department_id, parseInt(department_id as string)));
+    if (assigned_to) conditions.push(eq(tickets.assigned_to, parseInt(assigned_to as string)));
+    if (search) {
+      conditions.push(
+        or(
+          like(tickets.customer_name, `%${search}%`),
+          like(tickets.subject, `%${search}%`),
+          sql`CAST(${tickets.ticket_number} AS TEXT) = ${search as string}`
+        )
+      );
+    }
+    if (req.user!.role === "agent") {
+      conditions.push(eq(tickets.assigned_to, req.user!.id));
+    }
+
+    const where = and(...conditions);
+
+    const ticketRows = await db
+      .select({
+        id: tickets.id,
+        ticket_number: tickets.ticket_number,
+        subject: tickets.subject,
+        customer_name: tickets.customer_name,
+        customer_phone: tickets.customer_phone,
+        customer_email: tickets.customer_email,
+        order_number: tickets.order_number,
+        category: tickets.category,
+        channel: tickets.channel,
+        priority: tickets.priority,
+        status: tickets.status,
+        department_id: tickets.department_id,
+        department_name: departments.name,
+        assigned_to: tickets.assigned_to,
+        assigned_to_name: users.full_name,
+        description: tickets.description,
+        tags: tickets.tags,
+        sla_deadline: tickets.sla_deadline,
+        closed_at: tickets.closed_at,
+        created_at: tickets.created_at,
+        updated_at: tickets.updated_at,
+      })
+      .from(tickets)
+      .leftJoin(departments, eq(tickets.department_id, departments.id))
+      .leftJoin(users, eq(tickets.assigned_to, users.id))
+      .where(where)
+      .orderBy(desc(tickets.created_at))
+      .limit(limitNum)
+      .offset(offset);
+
+    const [totalResult] = await db.select({ count: count() }).from(tickets).where(where);
+
+    const ticketList = ticketRows.map(t => {
+      let sla_status = null;
+      if (t.sla_deadline && t.status !== "closed" && t.status !== "resolved") {
+        const now = new Date();
+        const deadline = new Date(t.sla_deadline);
+        const diff = deadline.getTime() - now.getTime();
+        if (diff < 0) sla_status = "overdue";
+        else if (diff < 3600000) sla_status = "warning";
+        else sla_status = "ok";
+      }
+      return {
+        ...t,
+        tags: t.tags ? JSON.parse(t.tags) : null,
+        sla_deadline: t.sla_deadline?.toISOString() || null,
+        closed_at: t.closed_at?.toISOString() || null,
+        created_at: t.created_at.toISOString(),
+        updated_at: t.updated_at.toISOString(),
+        sla_status,
+      };
+    });
+
+    res.json({
+      tickets: ticketList,
+      total: totalResult.count,
+      page: pageNum,
+      limit: limitNum,
+    });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/tickets", authMiddleware, async (req, res) => {
+  try {
+    const body = CreateTicketBody.parse(req.body);
+    const companyId = req.user!.company_id;
+
+    const [maxTicket] = await db
+      .select({ max: sql<number>`COALESCE(MAX(ticket_number), 0)` })
+      .from(tickets)
+      .where(eq(tickets.company_id, companyId));
+
+    const ticketNumber = (maxTicket?.max || 0) + 1;
+
+    const [ticket] = await db.insert(tickets).values({
+      company_id: companyId,
+      ticket_number: ticketNumber,
+      subject: body.subject,
+      customer_name: body.customer_name,
+      customer_phone: body.customer_phone || null,
+      customer_email: body.customer_email || null,
+      order_number: body.order_number || null,
+      category: body.category || null,
+      channel: body.channel,
+      priority: body.priority,
+      status: body.status || "open",
+      department_id: body.department_id || null,
+      assigned_to: body.assigned_to || null,
+      description: body.description || null,
+      tags: body.tags ? JSON.stringify(body.tags) : null,
+    }).returning();
+
+    await db.insert(auditLogs).values({
+      company_id: companyId,
+      ticket_id: ticket.id,
+      user_id: req.user!.id,
+      action: "ticket_created",
+      details: `تذكرة #${ticketNumber} - ${body.customer_name}`,
+    });
+
+    res.status(201).json({
+      ...ticket,
+      tags: ticket.tags ? JSON.parse(ticket.tags) : null,
+      sla_deadline: ticket.sla_deadline?.toISOString() || null,
+      closed_at: ticket.closed_at?.toISOString() || null,
+      created_at: ticket.created_at.toISOString(),
+      updated_at: ticket.updated_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+router.get("/tickets/:id", authMiddleware, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const companyId = req.user!.company_id;
+
+    const [ticket] = await db
+      .select({
+        id: tickets.id,
+        ticket_number: tickets.ticket_number,
+        subject: tickets.subject,
+        customer_name: tickets.customer_name,
+        customer_phone: tickets.customer_phone,
+        customer_email: tickets.customer_email,
+        order_number: tickets.order_number,
+        category: tickets.category,
+        channel: tickets.channel,
+        priority: tickets.priority,
+        status: tickets.status,
+        department_id: tickets.department_id,
+        department_name: departments.name,
+        assigned_to: tickets.assigned_to,
+        assigned_to_name: users.full_name,
+        description: tickets.description,
+        tags: tickets.tags,
+        sla_deadline: tickets.sla_deadline,
+        closed_at: tickets.closed_at,
+        created_at: tickets.created_at,
+        updated_at: tickets.updated_at,
+      })
+      .from(tickets)
+      .leftJoin(departments, eq(tickets.department_id, departments.id))
+      .leftJoin(users, eq(tickets.assigned_to, users.id))
+      .where(and(eq(tickets.id, id), eq(tickets.company_id, companyId)));
+
+    if (!ticket) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    const notesCount = await db.select({ count: count() }).from(notes).where(eq(notes.ticket_id, id));
+
+    res.json({
+      ...ticket,
+      tags: ticket.tags ? JSON.parse(ticket.tags) : null,
+      sla_deadline: ticket.sla_deadline?.toISOString() || null,
+      closed_at: ticket.closed_at?.toISOString() || null,
+      created_at: ticket.created_at.toISOString(),
+      updated_at: ticket.updated_at.toISOString(),
+      notes_count: notesCount[0]?.count || 0,
+    });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.patch("/tickets/:id", authMiddleware, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const companyId = req.user!.company_id;
+    const body = UpdateTicketBody.parse(req.body);
+
+    const updateData: any = { updated_at: new Date() };
+    if (body.subject !== undefined) updateData.subject = body.subject;
+    if (body.customer_name !== undefined) updateData.customer_name = body.customer_name;
+    if (body.customer_phone !== undefined) updateData.customer_phone = body.customer_phone;
+    if (body.customer_email !== undefined) updateData.customer_email = body.customer_email;
+    if (body.order_number !== undefined) updateData.order_number = body.order_number;
+    if (body.category !== undefined) updateData.category = body.category;
+    if (body.channel !== undefined) updateData.channel = body.channel;
+    if (body.priority !== undefined) updateData.priority = body.priority;
+    if (body.status !== undefined) {
+      updateData.status = body.status;
+      if (body.status === "closed" || body.status === "resolved") {
+        updateData.closed_at = new Date();
+      }
+    }
+    if (body.department_id !== undefined) updateData.department_id = body.department_id;
+    if (body.assigned_to !== undefined) updateData.assigned_to = body.assigned_to;
+    if (body.description !== undefined) updateData.description = body.description;
+    if (body.tags !== undefined) updateData.tags = JSON.stringify(body.tags);
+
+    const [updated] = await db
+      .update(tickets)
+      .set(updateData)
+      .where(and(eq(tickets.id, id), eq(tickets.company_id, companyId)))
+      .returning();
+
+    if (!updated) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    await db.insert(auditLogs).values({
+      company_id: companyId,
+      ticket_id: id,
+      user_id: req.user!.id,
+      action: "ticket_updated",
+      details: JSON.stringify(body),
+    });
+
+    res.json({
+      ...updated,
+      tags: updated.tags ? JSON.parse(updated.tags) : null,
+      sla_deadline: updated.sla_deadline?.toISOString() || null,
+      closed_at: updated.closed_at?.toISOString() || null,
+      created_at: updated.created_at.toISOString(),
+      updated_at: updated.updated_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+router.delete("/tickets/:id", authMiddleware, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const companyId = req.user!.company_id;
+
+    const [deleted] = await db
+      .delete(tickets)
+      .where(and(eq(tickets.id, id), eq(tickets.company_id, companyId)))
+      .returning();
+
+    if (!deleted) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    await db.insert(auditLogs).values({
+      company_id: companyId,
+      ticket_id: id,
+      user_id: req.user!.id,
+      action: "ticket_deleted",
+      details: `حذف تذكرة #${deleted.ticket_number}`,
+    });
+
+    res.json({ message: "تم حذف التذكرة" });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const companyId = req.user!.company_id;
+    const { status } = UpdateTicketStatusBody.parse(req.body);
+
+    const updateData: any = { status, updated_at: new Date() };
+    if (status === "closed" || status === "resolved") {
+      updateData.closed_at = new Date();
+    }
+
+    const [updated] = await db
+      .update(tickets)
+      .set(updateData)
+      .where(and(eq(tickets.id, id), eq(tickets.company_id, companyId)))
+      .returning();
+
+    if (!updated) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    await db.insert(auditLogs).values({
+      company_id: companyId,
+      ticket_id: id,
+      user_id: req.user!.id,
+      action: "status_changed",
+      details: `تم تغيير الحالة إلى ${status}`,
+    });
+
+    res.json({
+      ...updated,
+      tags: updated.tags ? JSON.parse(updated.tags) : null,
+      sla_deadline: updated.sla_deadline?.toISOString() || null,
+      closed_at: updated.closed_at?.toISOString() || null,
+      created_at: updated.created_at.toISOString(),
+      updated_at: updated.updated_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const companyId = req.user!.company_id;
+    const { assigned_to } = AssignTicketBody.parse(req.body);
+
+    const [updated] = await db
+      .update(tickets)
+      .set({ assigned_to, updated_at: new Date() })
+      .where(and(eq(tickets.id, id), eq(tickets.company_id, companyId)))
+      .returning();
+
+    if (!updated) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    await db.insert(auditLogs).values({
+      company_id: companyId,
+      ticket_id: id,
+      user_id: req.user!.id,
+      action: "ticket_assigned",
+      details: `تم تعيين التذكرة`,
+    });
+
+    res.json({
+      ...updated,
+      tags: updated.tags ? JSON.parse(updated.tags) : null,
+      sla_deadline: updated.sla_deadline?.toISOString() || null,
+      closed_at: updated.closed_at?.toISOString() || null,
+      created_at: updated.created_at.toISOString(),
+      updated_at: updated.updated_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+export default router;

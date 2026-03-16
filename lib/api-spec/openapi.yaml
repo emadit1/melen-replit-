@@ -1,22 +1,43 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: API specification
+  version: 1.0.0
+  description: Melen HelpDesk API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: users
+    description: User management
+  - name: tickets
+    description: Ticket operations
+  - name: notes
+    description: Ticket notes
+  - name: departments
+    description: Department management
+  - name: notifications
+    description: Notification operations
+  - name: wa-messages
+    description: WhatsApp messages
+  - name: settings
+    description: System settings
+  - name: attachments
+    description: File attachments
+  - name: audit-logs
+    description: Audit log operations
+  - name: dashboard
+    description: Dashboard statistics
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +45,898 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/google:
+    post:
+      operationId: googleLogin
+      tags: [auth]
+      summary: Login with Google token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleLoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Get current authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current user
+      responses:
+        "200":
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+        - name: department_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Users list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /tickets:
+    get:
+      operationId: listTickets
+      tags: [tickets]
+      summary: List tickets with filters
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: priority
+          in: query
+          schema:
+            type: string
+        - name: department_id
+          in: query
+          schema:
+            type: integer
+        - name: assigned_to
+          in: query
+          schema:
+            type: integer
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tickets list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketListResponse"
+    post:
+      operationId: createTicket
+      tags: [tickets]
+      summary: Create a new ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTicketRequest"
+      responses:
+        "201":
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{id}:
+    get:
+      operationId: getTicket
+      tags: [tickets]
+      summary: Get ticket by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+    patch:
+      operationId: updateTicket
+      tags: [tickets]
+      summary: Update ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTicketRequest"
+      responses:
+        "200":
+          description: Ticket updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+    delete:
+      operationId: deleteTicket
+      tags: [tickets]
+      summary: Delete ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /tickets/{id}/status:
+    patch:
+      operationId: updateTicketStatus
+      tags: [tickets]
+      summary: Quick status change
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [open, progress, waiting, closed, resolved]
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{id}/assign:
+    patch:
+      operationId: assignTicket
+      tags: [tickets]
+      summary: Quick assign ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigned_to]
+              properties:
+                assigned_to:
+                  type: integer
+      responses:
+        "200":
+          description: Ticket assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{ticketId}/notes:
+    get:
+      operationId: listNotes
+      tags: [notes]
+      summary: List notes for a ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notes list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Note"
+    post:
+      operationId: createNote
+      tags: [notes]
+      summary: Create a note on a ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNoteRequest"
+      responses:
+        "201":
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+
+  /departments:
+    get:
+      operationId: listDepartments
+      tags: [departments]
+      summary: List all departments
+      responses:
+        "200":
+          description: Departments list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Department"
+    post:
+      operationId: createDepartment
+      tags: [departments]
+      summary: Create department
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDepartmentRequest"
+      responses:
+        "201":
+          description: Department created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+
+  /departments/{id}:
+    patch:
+      operationId: updateDepartment
+      tags: [departments]
+      summary: Update department
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDepartmentRequest"
+      responses:
+        "200":
+          description: Department updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+    delete:
+      operationId: deleteDepartment
+      tags: [departments]
+      summary: Delete department
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Department deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List notifications for current user
+      parameters:
+        - name: unread_only
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Notifications list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      summary: Mark all notifications as read
+      responses:
+        "200":
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /wa/messages:
+    get:
+      operationId: listWaMessages
+      tags: [wa-messages]
+      summary: List WhatsApp conversations
+      parameters:
+        - name: conv_status
+          in: query
+          schema:
+            type: string
+        - name: assigned_to
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: WhatsApp messages grouped by conversation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WaConversation"
+
+  /wa/messages/{phone}:
+    get:
+      operationId: getWaConversation
+      tags: [wa-messages]
+      summary: Get messages for a conversation
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conversation messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WaMessage"
+
+  /wa/send:
+    post:
+      operationId: sendWaMessage
+      tags: [wa-messages]
+      summary: Send WhatsApp message via backend proxy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendWaMessageRequest"
+      responses:
+        "200":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaMessage"
+
+  /wa/conversations/{phone}/status:
+    patch:
+      operationId: updateWaConversationStatus
+      tags: [wa-messages]
+      summary: Update conversation status
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [open, waiting, closed]
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /wa/conversations/{phone}/assign:
+    patch:
+      operationId: assignWaConversation
+      tags: [wa-messages]
+      summary: Assign conversation to agent
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigned_to]
+              properties:
+                assigned_to:
+                  type: integer
+      responses:
+        "200":
+          description: Conversation assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /wa/webhook:
+    get:
+      operationId: verifyWaWebhook
+      tags: [wa-messages]
+      summary: Verify WhatsApp webhook
+      parameters:
+        - name: hub.mode
+          in: query
+          schema:
+            type: string
+        - name: hub.verify_token
+          in: query
+          schema:
+            type: string
+        - name: hub.challenge
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Webhook verified
+          content:
+            text/plain:
+              schema:
+                type: string
+    post:
+      operationId: handleWaWebhook
+      tags: [wa-messages]
+      summary: Handle incoming WhatsApp messages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Webhook processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get system settings
+      responses:
+        "200":
+          description: System settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    patch:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update system settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettingsRequest"
+      responses:
+        "200":
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+
+  /tickets/{ticketId}/attachments:
+    get:
+      operationId: listAttachments
+      tags: [attachments]
+      summary: List attachments for a ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Attachments list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Attachment"
+    post:
+      operationId: uploadAttachment
+      tags: [attachments]
+      summary: Upload attachment to ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAttachmentRequest"
+      responses:
+        "201":
+          description: Attachment uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attachment"
+
+  /audit-logs:
+    get:
+      operationId: listAuditLogs
+      tags: [audit-logs]
+      summary: List audit logs
+      parameters:
+        - name: ticket_id
+          in: query
+          schema:
+            type: integer
+        - name: user_id
+          in: query
+          schema:
+            type: integer
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Audit logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogListResponse"
+
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Get dashboard statistics
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /salla/order/{orderNumber}:
+    get:
+      operationId: lookupSallaOrder
+      tags: [settings]
+      summary: Look up Salla order by number
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SallaOrder"
+
+  /canned-responses:
+    get:
+      operationId: listCannedResponses
+      tags: [settings]
+      summary: List canned responses
+      responses:
+        "200":
+          description: Canned responses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CannedResponse"
+    post:
+      operationId: createCannedResponse
+      tags: [settings]
+      summary: Create canned response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCannedResponseRequest"
+      responses:
+        "201":
+          description: Canned response created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CannedResponse"
+
+  /canned-responses/{id}:
+    patch:
+      operationId: updateCannedResponse
+      tags: [settings]
+      summary: Update canned response
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCannedResponseRequest"
+      responses:
+        "200":
+          description: Canned response updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CannedResponse"
+    delete:
+      operationId: deleteCannedResponse
+      tags: [settings]
+      summary: Delete canned response
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Canned response deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +944,763 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    GoogleLoginRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+
+    User:
+      type: object
+      required: [id, full_name, email, role]
+      properties:
+        id:
+          type: integer
+        full_name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, supervisor, agent]
+        department_id:
+          type: integer
+          nullable: true
+        department_name:
+          type: string
+          nullable: true
+        avatar_url:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        phone_visible:
+          type: boolean
+        dark_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    CreateUserRequest:
+      type: object
+      required: [full_name, email, password, role]
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        role:
+          type: string
+          enum: [admin, supervisor, agent]
+        department_id:
+          type: integer
+          nullable: true
+        avatar_url:
+          type: string
+          nullable: true
+        phone_visible:
+          type: boolean
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, supervisor, agent]
+        department_id:
+          type: integer
+          nullable: true
+        avatar_url:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        phone_visible:
+          type: boolean
+        dark_mode:
+          type: boolean
+        password:
+          type: string
+
+    Ticket:
+      type: object
+      required: [id, ticket_number, subject, customer_name, status, priority, channel, created_at]
+      properties:
+        id:
+          type: integer
+        ticket_number:
+          type: integer
+        subject:
+          type: string
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+          nullable: true
+        customer_email:
+          type: string
+          nullable: true
+        order_number:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        channel:
+          type: string
+          enum: [whatsapp, email, phone, social, chat]
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        status:
+          type: string
+          enum: [open, progress, waiting, closed, resolved]
+        department_id:
+          type: integer
+          nullable: true
+        department_name:
+          type: string
+          nullable: true
+        assigned_to:
+          type: integer
+          nullable: true
+        assigned_to_name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          nullable: true
+        sla_deadline:
+          type: string
+          format: date-time
+          nullable: true
+        sla_status:
+          type: string
+          enum: [ok, warning, overdue]
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        notes_count:
+          type: integer
+          nullable: true
+
+    TicketListResponse:
+      type: object
+      required: [tickets, total, page, limit]
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+
+    CreateTicketRequest:
+      type: object
+      required: [subject, customer_name, channel, priority]
+      properties:
+        subject:
+          type: string
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        customer_email:
+          type: string
+        order_number:
+          type: string
+        category:
+          type: string
+        channel:
+          type: string
+          enum: [whatsapp, email, phone, social, chat]
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        status:
+          type: string
+          enum: [open, progress, waiting, closed, resolved]
+        department_id:
+          type: integer
+        assigned_to:
+          type: integer
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+
+    UpdateTicketRequest:
+      type: object
+      properties:
+        subject:
+          type: string
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        customer_email:
+          type: string
+        order_number:
+          type: string
+        category:
+          type: string
+        channel:
+          type: string
+          enum: [whatsapp, email, phone, social, chat]
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        status:
+          type: string
+          enum: [open, progress, waiting, closed, resolved]
+        department_id:
+          type: integer
+          nullable: true
+        assigned_to:
+          type: integer
+          nullable: true
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+
+    Note:
+      type: object
+      required: [id, ticket_id, content, type, created_at]
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+        author_id:
+          type: integer
+          nullable: true
+        author_name:
+          type: string
+          nullable: true
+        content:
+          type: string
+        type:
+          type: string
+          enum: [internal, public]
+        created_at:
+          type: string
+          format: date-time
+
+    CreateNoteRequest:
+      type: object
+      required: [content, type]
+      properties:
+        content:
+          type: string
+        type:
+          type: string
+          enum: [internal, public]
+
+    Department:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        icon:
+          type: string
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        permissions:
+          type: object
+          nullable: true
+        members_count:
+          type: integer
+          nullable: true
+        tickets_count:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    CreateDepartmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: object
+
+    UpdateDepartmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: object
+
+    Notification:
+      type: object
+      required: [id, type, title, body, read, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        type:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        ticket_id:
+          type: integer
+          nullable: true
+        read:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    WaMessage:
+      type: object
+      required: [id, from_number, body, direction, created_at]
+      properties:
+        id:
+          type: integer
+        wa_id:
+          type: string
+          nullable: true
+        from_number:
+          type: string
+        from_name:
+          type: string
+          nullable: true
+        body:
+          type: string
+        direction:
+          type: string
+          enum: [in, out, internal]
+        conv_status:
+          type: string
+          enum: [open, waiting, closed]
+        conv_tags:
+          type: string
+          nullable: true
+        assigned_to:
+          type: integer
+          nullable: true
+        assigned_to_name:
+          type: string
+          nullable: true
+        is_note:
+          type: boolean
+        is_read:
+          type: boolean
+        ticket_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    WaConversation:
+      type: object
+      required: [phone, last_message, unread_count]
+      properties:
+        phone:
+          type: string
+        name:
+          type: string
+          nullable: true
+        last_message:
+          type: string
+        last_message_time:
+          type: string
+          format: date-time
+        unread_count:
+          type: integer
+        conv_status:
+          type: string
+          enum: [open, waiting, closed]
+        assigned_to:
+          type: integer
+          nullable: true
+        assigned_to_name:
+          type: string
+          nullable: true
+        ticket_id:
+          type: integer
+          nullable: true
+
+    SendWaMessageRequest:
+      type: object
+      required: [phone, message]
+      properties:
+        phone:
+          type: string
+        message:
+          type: string
+
+    Settings:
+      type: object
+      properties:
+        id:
+          type: integer
+        brand_name:
+          type: string
+          nullable: true
+        brand_logo:
+          type: string
+          nullable: true
+        brand_color:
+          type: string
+          nullable: true
+        sla_default_hours:
+          type: integer
+          nullable: true
+        business_hours_start:
+          type: string
+          nullable: true
+        business_hours_end:
+          type: string
+          nullable: true
+        business_days:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        session_timeout_agent:
+          type: integer
+          nullable: true
+        session_timeout_supervisor:
+          type: integer
+          nullable: true
+        wa_phone_number_id:
+          type: string
+          nullable: true
+        wa_verify_token:
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+
+    UpdateSettingsRequest:
+      type: object
+      properties:
+        brand_name:
+          type: string
+        brand_logo:
+          type: string
+        brand_color:
+          type: string
+        sla_default_hours:
+          type: integer
+        business_hours_start:
+          type: string
+        business_hours_end:
+          type: string
+        business_days:
+          type: array
+          items:
+            type: integer
+        session_timeout_agent:
+          type: integer
+        session_timeout_supervisor:
+          type: integer
+        wa_phone_number_id:
+          type: string
+        wa_verify_token:
+          type: string
+
+    Attachment:
+      type: object
+      required: [id, ticket_id, file_name, file_url, created_at]
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+        file_name:
+          type: string
+        file_url:
+          type: string
+        file_type:
+          type: string
+          nullable: true
+        uploaded_by:
+          type: integer
+          nullable: true
+        uploaded_by_name:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    CreateAttachmentRequest:
+      type: object
+      required: [file_name, file_url]
+      properties:
+        file_name:
+          type: string
+        file_url:
+          type: string
+        file_type:
+          type: string
+
+    AuditLog:
+      type: object
+      required: [id, action, created_at]
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+          nullable: true
+        user_id:
+          type: integer
+          nullable: true
+        user_name:
+          type: string
+          nullable: true
+        action:
+          type: string
+        details:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    AuditLogListResponse:
+      type: object
+      required: [logs, total, page, limit]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+
+    DashboardStats:
+      type: object
+      properties:
+        total_tickets:
+          type: integer
+        open_tickets:
+          type: integer
+        in_progress_tickets:
+          type: integer
+        waiting_tickets:
+          type: integer
+        closed_tickets:
+          type: integer
+        overdue_tickets:
+          type: integer
+        avg_resolution_hours:
+          type: number
+        tickets_today:
+          type: integer
+        recent_tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+        tickets_by_department:
+          type: array
+          items:
+            type: object
+            properties:
+              department:
+                type: string
+              count:
+                type: integer
+        tickets_by_status:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+              count:
+                type: integer
+        tickets_by_channel:
+          type: array
+          items:
+            type: object
+            properties:
+              channel:
+                type: string
+              count:
+                type: integer
+        agent_performance:
+          type: array
+          items:
+            type: object
+            properties:
+              agent_name:
+                type: string
+              assigned:
+                type: integer
+              closed:
+                type: integer
+              avg_hours:
+                type: number
+
+    SallaOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+        reference_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        total:
+          type: number
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        customer_name:
+          type: string
+          nullable: true
+        customer_phone:
+          type: string
+          nullable: true
+        customer_email:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+              price:
+                type: number
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    CannedResponse:
+      type: object
+      required: [id, title, content]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        content:
+          type: string
+        category:
+          type: string
+          nullable: true
+        is_shared:
+          type: boolean
+        created_by:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    CreateCannedResponseRequest:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        category:
+          type: string
+        is_shared:
+          type: boolean
