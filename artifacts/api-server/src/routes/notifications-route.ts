@@ -27,18 +27,18 @@ router.get("/notifications", authMiddleware, async (req, res) => {
       .orderBy(desc(notifications.created_at))
       .limit(50);
 
-    res.json(rows.map(n => ({
+    return res.json(rows.map(n => ({
       ...n,
       created_at: n.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.patch("/notifications/:id/read", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const userId = req.user!.id;
 
     await db
@@ -46,9 +46,9 @@ router.patch("/notifications/:id/read", authMiddleware, async (req, res) => {
       .set({ read: true })
       .where(and(eq(notifications.id, id), eq(notifications.user_id, userId)));
 
-    res.json({ message: "تم تحديد الإشعار كمقروء" });
+    return res.json({ message: "تم تحديد الإشعار كمقروء" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -62,9 +62,9 @@ router.post("/notifications/read-all", authMiddleware, async (req, res) => {
       .set({ read: true })
       .where(and(eq(notifications.user_id, userId), eq(notifications.company_id, companyId)));
 
-    res.json({ message: "تم تحديد جميع الإشعارات كمقروءة" });
+    return res.json({ message: "تم تحديد جميع الإشعارات كمقروءة" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

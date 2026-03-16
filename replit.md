@@ -116,6 +116,9 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 - **Always typecheck from the root**: `pnpm run typecheck`
 - **`emitDeclarationOnly`**: only `.d.ts` files during typecheck
 - **Project references**: package A depending on B must list B in references
+- **Express 5 params**: Route params are `string | string[]` — use `as string` cast for named params
+- **Express handlers**: All response calls use explicit `return` for `noImplicitReturns` compliance
+- **JWT verification**: Uses double cast `as unknown as { ... }` for payload extraction
 
 ## Root Scripts
 

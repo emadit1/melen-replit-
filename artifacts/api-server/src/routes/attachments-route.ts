@@ -9,7 +9,7 @@ const router: IRouter = Router();
 
 router.get("/tickets/:ticketId/attachments", authMiddleware, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.ticketId);
+    const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;
 
     const [ticket] = await db.select().from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.company_id, companyId)));
@@ -30,18 +30,18 @@ router.get("/tickets/:ticketId/attachments", authMiddleware, async (req, res) =>
       .leftJoin(users, eq(attachments.uploaded_by, users.id))
       .where(eq(attachments.ticket_id, ticketId));
 
-    res.json(rows.map(r => ({
+    return res.json(rows.map(r => ({
       ...r,
       created_at: r.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.post("/tickets/:ticketId/attachments", authMiddleware, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.ticketId);
+    const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;
     const body = UploadAttachmentBody.parse(req.body);
 
@@ -57,13 +57,13 @@ router.post("/tickets/:ticketId/attachments", authMiddleware, async (req, res) =
       uploaded_by: req.user!.id,
     }).returning();
 
-    res.status(201).json({
+    return res.status(201).json({
       ...attachment,
       uploaded_by_name: req.user!.full_name,
       created_at: attachment.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 

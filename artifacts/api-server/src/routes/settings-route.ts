@@ -7,6 +7,15 @@ import { authMiddleware, requireRole } from "../middleware/auth";
 
 const router: IRouter = Router();
 
+function sanitizeSettings(row: any) {
+  const { wa_verify_token, ...safe } = row;
+  return {
+    ...safe,
+    business_days: safe.business_days ? JSON.parse(safe.business_days) : [0, 1, 2, 3, 4],
+    updated_at: safe.updated_at.toISOString(),
+  };
+}
+
 router.get("/settings", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
@@ -14,20 +23,12 @@ router.get("/settings", authMiddleware, async (req, res) => {
 
     if (!row) {
       const [newSettings] = await db.insert(settings).values({ company_id: companyId }).returning();
-      return res.json({
-        ...newSettings,
-        business_days: newSettings.business_days ? JSON.parse(newSettings.business_days) : [0, 1, 2, 3, 4],
-        updated_at: newSettings.updated_at.toISOString(),
-      });
+      return res.json(sanitizeSettings(newSettings));
     }
 
-    res.json({
-      ...row,
-      business_days: row.business_days ? JSON.parse(row.business_days) : [0, 1, 2, 3, 4],
-      updated_at: row.updated_at.toISOString(),
-    });
+    return res.json(sanitizeSettings(row));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -36,7 +37,7 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
     const companyId = req.user!.company_id;
     const body = req.body;
 
-    const updateData: any = { updated_at: new Date() };
+    const updateData: Record<string, unknown> = { updated_at: new Date() };
     if (body.brand_name !== undefined) updateData.brand_name = body.brand_name;
     if (body.brand_logo !== undefined) updateData.brand_logo = body.brand_logo;
     if (body.brand_color !== undefined) updateData.brand_color = body.brand_color;
@@ -57,13 +58,13 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
 
     if (!updated) return res.status(404).json({ message: "الإعدادات غير موجودة" });
 
-    res.json({
+    return res.json({
       ...updated,
       business_days: updated.business_days ? JSON.parse(updated.business_days) : [0, 1, 2, 3, 4],
       updated_at: updated.updated_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

@@ -9,7 +9,7 @@ const router: IRouter = Router();
 
 router.get("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.ticketId);
+    const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;
 
     const [ticket] = await db.select().from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.company_id, companyId)));
@@ -21,18 +21,18 @@ router.get("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
       .where(eq(notes.ticket_id, ticketId))
       .orderBy(desc(notes.created_at));
 
-    res.json(noteRows.map(n => ({
+    return res.json(noteRows.map(n => ({
       ...n,
       created_at: n.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.post("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.ticketId);
+    const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;
     const body = CreateNoteBody.parse(req.body);
 
@@ -69,12 +69,12 @@ router.post("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
       }
     }
 
-    res.status(201).json({
+    return res.status(201).json({
       ...note,
       created_at: note.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 

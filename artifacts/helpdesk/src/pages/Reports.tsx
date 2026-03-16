@@ -178,8 +178,8 @@ export default function Reports() {
                         <span className="font-bold text-sm text-slate-800 dark:text-white">{agent.agent_name}</span>
                       </div>
                     </td>
-                    <td className="py-4 text-sm font-medium text-slate-600 dark:text-slate-300">{agent.active_count + agent.resolved_count}</td>
-                    <td className="py-4 text-sm font-bold text-emerald-600 dark:text-emerald-400">{agent.resolved_count}</td>
+                    <td className="py-4 text-sm font-medium text-slate-600 dark:text-slate-300">{(agent.assigned ?? 0) + (agent.closed ?? 0)}</td>
+                    <td className="py-4 text-sm font-bold text-emerald-600 dark:text-emerald-400">{agent.closed ?? 0}</td>
                     <td className="py-4 text-sm text-slate-500 font-mono" dir="ltr">1.2h</td>
                     <td className="py-4">
                       <div className="flex items-center gap-1 text-amber-500 text-sm font-bold">
@@ -190,9 +190,9 @@ export default function Reports() {
                     <td className="py-4 w-48">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                          <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, (agent.resolved_count / (agent.active_count + agent.resolved_count || 1)) * 100)}%` }}></div>
+                          <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, ((agent.closed ?? 0) / ((agent.assigned ?? 0) + (agent.closed ?? 0) || 1)) * 100)}%` }}></div>
                         </div>
-                        <span className="text-xs font-bold text-slate-500 w-8">{Math.round((agent.resolved_count / (agent.active_count + agent.resolved_count || 1)) * 100)}%</span>
+                        <span className="text-xs font-bold text-slate-500 w-8">{Math.round(((agent.closed ?? 0) / ((agent.assigned ?? 0) + (agent.closed ?? 0) || 1)) * 100)}%</span>
                       </div>
                     </td>
                   </tr>
