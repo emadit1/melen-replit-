@@ -37,6 +37,7 @@ interface RuleActions {
 interface RuleResult {
   rule: string;
   affected: number;
+  error?: string;
 }
 
 const router = Router();
@@ -92,14 +93,14 @@ router.post("/automation/rules", authMiddleware, requireRole("admin"), async (re
 router.patch("/automation/rules/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
 
     const [existing] = await db.select().from(automationRules)
       .where(and(eq(automationRules.id, id), eq(automationRules.company_id, companyId)));
 
     if (!existing) return res.status(404).json({ message: "القاعدة غير موجودة" });
 
-    const updates: any = { updated_at: new Date() };
+    const updates: Record<string, unknown> = { updated_at: new Date() };
     if (req.body.name !== undefined) updates.name = req.body.name;
     if (req.body.description !== undefined) updates.description = req.body.description;
     if (req.body.trigger_type !== undefined) updates.trigger_type = req.body.trigger_type;
@@ -120,7 +121,7 @@ router.patch("/automation/rules/:id", authMiddleware, requireRole("admin"), asyn
 router.delete("/automation/rules/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
 
     const [existing] = await db.select().from(automationRules)
       .where(and(eq(automationRules.id, id), eq(automationRules.company_id, companyId)));
@@ -237,7 +238,8 @@ export async function runAutomationRules(companyId: number) {
             AND t.assigned_to IS NOT NULL
         `);
 
-        for (const t of idleTickets.rows as TicketRow[]) {
+        for (const t of idleTickets.rows as unknown as TicketRow[]) {
+          if (!t.assigned_to) continue;
           await db.insert(notifications).values({
             company_id: companyId,
             user_id: t.assigned_to,
@@ -247,7 +249,7 @@ export async function runAutomationRules(companyId: number) {
             ticket_id: t.id,
           });
         }
-        results.push({ rule: rule.name, affected: (idleTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (idleTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "ticket_no_customer_reply") {
@@ -261,7 +263,7 @@ export async function runAutomationRules(companyId: number) {
             AND t.updated_at < ${cutoff}
         `);
 
-        for (const t of staleTickets.rows as TicketRow[]) {
+        for (const t of staleTickets.rows as unknown as TicketRow[]) {
           await db.execute(sql`
             UPDATE tickets SET status = 'closed', closed_at = NOW(), updated_at = NOW()
             WHERE id = ${t.id}
@@ -276,7 +278,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (staleTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (staleTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "escalation") {
@@ -295,7 +297,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of urgentTickets.rows as TicketRow[]) {
+        for (const t of urgentTickets.rows as unknown as TicketRow[]) {
           const supervisors = await db.execute(sql`
             SELECT id FROM users
             WHERE company_id = ${companyId}
@@ -304,7 +306,7 @@ export async function runAutomationRules(companyId: number) {
               AND is_active = true
           `);
 
-          for (const sup of supervisors.rows as UserRow[]) {
+          for (const sup of supervisors.rows as unknown as UserRow[]) {
             await db.insert(notifications).values({
               company_id: companyId,
               user_id: sup.id,
@@ -315,7 +317,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (urgentTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (urgentTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "sla_warning") {
@@ -331,10 +333,10 @@ export async function runAutomationRules(companyId: number) {
             AND t.sla_deadline > NOW()
         `);
 
-        for (const t of slaTickets.rows as TicketRow[]) {
+        for (const t of slaTickets.rows as unknown as TicketRow[]) {
           let percentUsed: number;
 
-          if (businessHoursConfig) {
+          if (businessHoursConfig && t.sla_deadline) {
             const totalBizHours = getElapsedBusinessHours(
               new Date(t.created_at),
               new Date(t.sla_deadline),
@@ -347,8 +349,10 @@ export async function runAutomationRules(companyId: number) {
             );
             percentUsed = totalBizHours > 0 ? (elapsedBizHours / totalBizHours) * 100 : 0;
           } else {
-            const elapsed = t.total_hours - t.hours_left;
-            percentUsed = t.total_hours > 0 ? (elapsed / t.total_hours) * 100 : 0;
+            const totalH = t.total_hours ?? 0;
+            const leftH = t.hours_left ?? 0;
+            const elapsed = totalH - leftH;
+            percentUsed = totalH > 0 ? (elapsed / totalH) * 100 : 0;
           }
 
           if (percentUsed >= warningPercent && t.assigned_to) {
@@ -357,12 +361,12 @@ export async function runAutomationRules(companyId: number) {
               user_id: t.assigned_to,
               type: "sla_warning",
               title: "تحذير SLA",
-              body: actions.message || `التذكرة #${t.ticket_number} - وقت SLA يقترب من الانتهاء (${Math.round(t.hours_left)} ساعة متبقية)`,
+              body: actions.message || `التذكرة #${t.ticket_number} - وقت SLA يقترب من الانتهاء (${Math.round(t.hours_left ?? 0)} ساعة متبقية)`,
               ticket_id: t.id,
             });
           }
         }
-        results.push({ rule: rule.name, affected: (slaTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (slaTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "round_robin") {
@@ -382,9 +386,9 @@ export async function runAutomationRules(companyId: number) {
           ORDER BY id
         `);
 
-        const agents = activeAgents.rows as UserRow[];
+        const agents = activeAgents.rows as unknown as UserRow[];
         if (agents.length > 0) {
-          const ticketRows = unassigned.rows as TicketRow[];
+          const ticketRows = unassigned.rows as unknown as TicketRow[];
           for (let i = 0; i < ticketRows.length; i++) {
             const agent = agents[i % agents.length];
             await db.execute(sql`
@@ -411,7 +415,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of recentTickets.rows as TicketRow[]) {
+        for (const t of recentTickets.rows as unknown as TicketRow[]) {
           const welcomeMsg = actions.message || "مرحباً بك! فريقنا سيساعدك في أقرب وقت.";
           await db.insert(notes).values({
             company_id: companyId,
@@ -421,7 +425,7 @@ export async function runAutomationRules(companyId: number) {
             type: "public",
           });
         }
-        results.push({ rule: rule.name, affected: (recentTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (recentTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "customer_reply_after_close") {
@@ -437,7 +441,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of reopenedTickets.rows as TicketRow[]) {
+        for (const t of reopenedTickets.rows as unknown as TicketRow[]) {
           await db.execute(sql`
             UPDATE tickets SET status = 'open', closed_at = NULL, updated_at = NOW()
             WHERE id = ${t.id}
@@ -450,7 +454,7 @@ export async function runAutomationRules(companyId: number) {
             type: "internal",
           });
         }
-        results.push({ rule: rule.name, affected: (reopenedTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (reopenedTickets.rows as unknown as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "sla_breached") {
@@ -462,14 +466,14 @@ export async function runAutomationRules(companyId: number) {
             AND t.sla_deadline < NOW()
         `);
 
-        for (const t of breachedTickets.rows as TicketRow[]) {
+        for (const t of breachedTickets.rows as unknown as TicketRow[]) {
           const supervisors = await db.execute(sql`
             SELECT id FROM users
             WHERE company_id = ${companyId}
               AND role IN ('supervisor', 'admin')
               AND is_active = true
           `);
-          for (const sup of supervisors.rows as UserRow[]) {
+          for (const sup of supervisors.rows as unknown as UserRow[]) {
             await db.insert(notifications).values({
               company_id: companyId,
               user_id: sup.id,
@@ -480,11 +484,11 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (breachedTickets.rows as TicketRow[]).length });
+        results.push({ rule: rule.name, affected: (breachedTickets.rows as unknown as TicketRow[]).length });
       }
 
-    } catch (err: any) {
-      results.push({ rule: rule.name, error: err.message });
+    } catch (err: unknown) {
+      results.push({ rule: rule.name, affected: 0, error: err instanceof Error ? err.message : String(err) });
     }
   }
 
