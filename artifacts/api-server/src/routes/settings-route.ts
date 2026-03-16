@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { settings } from "@workspace/db";
+import { settings, companies } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { UpdateSettingsBody } from "@workspace/api-zod";
 import { authMiddleware, requireRole } from "../middleware/auth";
@@ -43,13 +43,14 @@ router.get("/settings", authMiddleware, async (req, res) => {
     const companyId = req.user!.company_id;
     const userRole = req.user!.role;
     const [row] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    const [company] = await db.select({ slug: companies.slug, name: companies.name }).from(companies).where(eq(companies.id, companyId));
 
     if (!row) {
       const [newSettings] = await db.insert(settings).values({ company_id: companyId }).returning();
-      return res.json(sanitizeSettings(newSettings, userRole));
+      return res.json({ ...sanitizeSettings(newSettings, userRole), company_slug: company?.slug, company_name: company?.name });
     }
 
-    return res.json(sanitizeSettings(row, userRole));
+    return res.json({ ...sanitizeSettings(row, userRole), company_slug: company?.slug, company_name: company?.name });
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
   }

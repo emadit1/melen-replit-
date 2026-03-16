@@ -69,8 +69,9 @@ router.post("/tickets/:ticketId/notes", authOrApiKey("notes:write"), async (req,
       }
     }
 
-    import("./webhook-route").then(m => m.dispatchWebhook(companyId, "note.created", {
-      ticket_id: ticketId, ticket_number: ticket.ticket_number, note_id: note.id, type: body.type,
+    const webhookEvent = body.type === "public" ? "message.sent" : "note.created";
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, webhookEvent, {
+      ticket_id: ticketId, ticket_number: ticket.ticket_number, note_id: note.id, type: body.type, author: req.user!.full_name,
     })).catch(() => {});
 
     return res.status(201).json({

@@ -236,9 +236,9 @@ export default function Integrations() {
               <p className="text-sm font-bold text-blue-700 dark:text-blue-300 mb-2">رابط البوابة:</p>
               <div className="flex items-center gap-2">
                 <code className="text-xs text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 rounded-lg p-2 flex-1 font-mono" dir="ltr">
-                  {baseUrl}/portal
+                  {baseUrl}/portal?company={companySlug}
                 </code>
-                <button onClick={() => copyToClipboard(`${baseUrl}/portal`)} className="text-blue-600 hover:text-blue-800 transition-colors">
+                <button onClick={() => copyToClipboard(`${baseUrl}/portal?company=${companySlug}`)} className="text-blue-600 hover:text-blue-800 transition-colors">
                   <Copy className="w-4 h-4" />
                 </button>
               </div>
