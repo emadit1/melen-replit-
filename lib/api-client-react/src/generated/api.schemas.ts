@@ -41,6 +41,7 @@ export interface User {
   is_active?: boolean;
   phone_visible?: boolean;
   dark_mode?: boolean;
+  company_slug?: string;
   created_at?: string;
 }
 

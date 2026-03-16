@@ -8,18 +8,31 @@ import { authMiddleware, requireRole } from "../middleware/auth";
 const router: IRouter = Router();
 
 function sanitizeSettings(row: any, userRole?: string) {
-  const { wa_verify_token, wa_access_token, ...safe } = row;
+  const { wa_verify_token, wa_access_token, email_imap_password, email_smtp_password, ...safe } = row;
   const result: Record<string, unknown> = {
     ...safe,
     wa_access_token_set: !!wa_access_token,
     business_days: safe.business_days ? JSON.parse(safe.business_days) : [0, 1, 2, 3, 4],
     updated_at: safe.updated_at.toISOString(),
+    has_imap_password: !!email_imap_password,
+    has_smtp_password: !!email_smtp_password,
   };
 
   if (userRole !== "admin") {
     delete result.wa_phone_number_id;
     delete result.wa_test_phone;
     delete result.wa_access_token_set;
+    delete result.email_imap_host;
+    delete result.email_imap_port;
+    delete result.email_imap_user;
+    delete result.email_smtp_host;
+    delete result.email_smtp_port;
+    delete result.email_smtp_user;
+    delete result.email_enabled;
+    delete result.has_imap_password;
+    delete result.has_smtp_password;
+    delete result.google_place_id;
+    delete result.salla_token;
   }
 
   return result;
@@ -61,6 +74,19 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
     if (body.wa_verify_token !== undefined) updateData.wa_verify_token = body.wa_verify_token;
     if (body.wa_access_token !== undefined) updateData.wa_access_token = body.wa_access_token;
     if (body.wa_test_phone !== undefined) updateData.wa_test_phone = body.wa_test_phone;
+    if (body.sla_business_hours_only !== undefined) updateData.sla_business_hours_only = body.sla_business_hours_only;
+    if (body.email_imap_host !== undefined) updateData.email_imap_host = body.email_imap_host;
+    if (body.email_imap_port !== undefined) updateData.email_imap_port = body.email_imap_port;
+    if (body.email_imap_user !== undefined) updateData.email_imap_user = body.email_imap_user;
+    if (body.email_imap_password !== undefined) updateData.email_imap_password = body.email_imap_password;
+    if (body.email_imap_tls !== undefined) updateData.email_imap_tls = body.email_imap_tls;
+    if (body.email_smtp_host !== undefined) updateData.email_smtp_host = body.email_smtp_host;
+    if (body.email_smtp_port !== undefined) updateData.email_smtp_port = body.email_smtp_port;
+    if (body.email_smtp_user !== undefined) updateData.email_smtp_user = body.email_smtp_user;
+    if (body.email_smtp_password !== undefined) updateData.email_smtp_password = body.email_smtp_password;
+    if (body.email_enabled !== undefined) updateData.email_enabled = body.email_enabled;
+    if (body.google_place_id !== undefined) updateData.google_place_id = body.google_place_id;
+    if (body.salla_token !== undefined) updateData.salla_token = body.salla_token;
 
     const [updated] = await db
       .update(settings)

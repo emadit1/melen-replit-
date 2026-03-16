@@ -30,7 +30,7 @@ router.get("/tickets/:ticketId/notes", authOrApiKey("notes:read"), async (req, r
   }
 });
 
-router.post("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
+router.post("/tickets/:ticketId/notes", authOrApiKey("notes:write"), async (req, res) => {
   try {
     const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;

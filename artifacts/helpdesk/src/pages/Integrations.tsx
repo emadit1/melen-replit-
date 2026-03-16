@@ -3,9 +3,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
-import { Webhook, Key, Globe, Code, Plus, Trash2, Copy, Eye, EyeOff, ToggleLeft, ToggleRight, ExternalLink, MessageSquare } from "lucide-react";
+import { Webhook, Key, Globe, Code, Plus, Trash2, Copy, Eye, EyeOff, ToggleLeft, ToggleRight, ExternalLink, MessageSquare, Mail, Star, ShoppingBag, Save, CheckCircle, AlertCircle } from "lucide-react";
 
-type Tab = "webhooks" | "api-keys" | "portal" | "widget";
+type Tab = "webhooks" | "api-keys" | "portal" | "widget" | "email" | "google-reviews" | "salla";
 
 export default function Integrations() {
   const { user } = useAuth();
@@ -56,6 +56,9 @@ export default function Integrations() {
   const tabs = [
     { id: "webhooks" as Tab, label: "Webhooks", icon: Webhook },
     { id: "api-keys" as Tab, label: "مفاتيح API", icon: Key },
+    { id: "email" as Tab, label: "البريد الإلكتروني", icon: Mail },
+    { id: "salla" as Tab, label: "سلة", icon: ShoppingBag },
+    { id: "google-reviews" as Tab, label: "تقييمات Google", icon: Star },
     { id: "portal" as Tab, label: "بوابة الزبون", icon: Globe },
     { id: "widget" as Tab, label: "ودجت الدردشة", icon: MessageSquare },
   ];
@@ -63,7 +66,11 @@ export default function Integrations() {
   const webhooks = webhooksData?.webhooks || [];
   const apiKeys = apiKeysData?.api_keys || [];
 
-  const companySlug = "melen";
+  const { data: settingsData } = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => apiFetch("/settings"),
+  });
+  const companySlug = (settingsData as any)?.company_slug || (settingsData as any)?.slug || "melen";
   const baseUrl = window.location.origin;
 
   function copyToClipboard(text: string) {
@@ -210,6 +217,12 @@ export default function Integrations() {
         </div>
       )}
 
+      {tab === "email" && <EmailSettings />}
+
+      {tab === "salla" && <SallaSettings />}
+
+      {tab === "google-reviews" && <GoogleReviewsTab />}
+
       {tab === "portal" && (
         <div className="space-y-6">
           <div className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
@@ -232,10 +245,10 @@ export default function Integrations() {
             </div>
 
             <div className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-400">
-              <p>✓ الزبون يدخل برقم التذكرة + رقم الجوال</p>
-              <p>✓ يرى حالة التذكرة والمحادثة</p>
-              <p>✓ يتواصل مع فريق الدعم</p>
-              <p>✓ واجهة بالعربي والإنجليزي</p>
+              <p>&#10003; الزبون يدخل برقم التذكرة + رقم الجوال</p>
+              <p>&#10003; يرى حالة التذكرة والمحادثة</p>
+              <p>&#10003; يتواصل مع فريق الدعم</p>
+              <p>&#10003; واجهة بالعربي والإنجليزي</p>
             </div>
           </div>
         </div>
@@ -269,10 +282,10 @@ export default function Integrations() {
             </div>
 
             <div className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-400">
-              <p>✓ يأخذ رقم الجوال من الزبون</p>
-              <p>✓ يفتح محادثة مباشرة مع فريق الدعم</p>
-              <p>✓ قابل للتخصيص بألوان وشعار الشركة</p>
-              <p>✓ يعمل على أي موقع</p>
+              <p>&#10003; يأخذ رقم الجوال من الزبون</p>
+              <p>&#10003; يفتح محادثة مباشرة مع فريق الدعم</p>
+              <p>&#10003; قابل للتخصيص بألوان وشعار الشركة</p>
+              <p>&#10003; يعمل على أي موقع</p>
             </div>
           </div>
         </div>
@@ -287,6 +300,293 @@ export default function Integrations() {
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function EmailSettings() {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["email-settings"],
+    queryFn: () => apiFetch("/email/settings"),
+  });
+
+  const [form, setForm] = useState<any>({});
+  const [saved, setSaved] = useState(false);
+
+  const initForm = () => {
+    if (data && !form._loaded) {
+      setForm({ ...data, _loaded: true });
+    }
+  };
+  if (data && !form._loaded) initForm();
+
+  const saveMutation = useMutation({
+    mutationFn: (body: any) => apiFetch("/email/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["email-settings"] });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    },
+  });
+
+  const testMutation = useMutation({
+    mutationFn: () => apiFetch("/email/test", { method: "POST" }),
+  });
+
+  const handleSave = () => {
+    const { _loaded, configured, has_imap_password, has_smtp_password, ...rest } = form;
+    saveMutation.mutate(rest);
+  };
+
+  if (isLoading) return <div className="text-center py-8 text-slate-500">جارٍ التحميل...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
+        <div className="flex items-center gap-3 mb-4">
+          <Mail className="w-6 h-6 text-blue-500" />
+          <h2 className="text-lg font-bold text-slate-800 dark:text-white">إعدادات البريد الإلكتروني</h2>
+        </div>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">ربط البريد الإلكتروني لإرسال الردود واستقبال التذاكر</p>
+
+        <div className="flex items-center gap-3 mb-6">
+          <label className="text-sm font-bold text-slate-700 dark:text-slate-300">تفعيل البريد الإلكتروني</label>
+          <button onClick={() => setForm({ ...form, enabled: !form.enabled })}>
+            {form.enabled ? <ToggleRight className="w-7 h-7 text-green-500" /> : <ToggleLeft className="w-7 h-7 text-slate-400" />}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-600 pb-2">IMAP (استقبال البريد)</h3>
+            <InputField label="الخادم (Host)" value={form.imap_host || ""} onChange={v => setForm({ ...form, imap_host: v })} dir="ltr" placeholder="imap.gmail.com" />
+            <InputField label="المنفذ (Port)" value={form.imap_port || 993} onChange={v => setForm({ ...form, imap_port: Number(v) })} dir="ltr" type="number" />
+            <InputField label="اسم المستخدم" value={form.imap_user || ""} onChange={v => setForm({ ...form, imap_user: v })} dir="ltr" placeholder="support@company.com" />
+            <InputField label="كلمة المرور" value={form.imap_password || ""} onChange={v => setForm({ ...form, imap_password: v })} dir="ltr" type="password" placeholder={form.has_imap_password ? "********" : ""} />
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-600 pb-2">SMTP (إرسال البريد)</h3>
+            <InputField label="الخادم (Host)" value={form.smtp_host || ""} onChange={v => setForm({ ...form, smtp_host: v })} dir="ltr" placeholder="smtp.gmail.com" />
+            <InputField label="المنفذ (Port)" value={form.smtp_port || 587} onChange={v => setForm({ ...form, smtp_port: Number(v) })} dir="ltr" type="number" />
+            <InputField label="اسم المستخدم" value={form.smtp_user || ""} onChange={v => setForm({ ...form, smtp_user: v })} dir="ltr" placeholder="support@company.com" />
+            <InputField label="كلمة المرور" value={form.smtp_password || ""} onChange={v => setForm({ ...form, smtp_password: v })} dir="ltr" type="password" placeholder={form.has_smtp_password ? "********" : ""} />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 mt-6">
+          <button
+            onClick={handleSave}
+            disabled={saveMutation.isPending}
+            className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-lg shadow-primary/20 disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            {saveMutation.isPending ? "جارٍ الحفظ..." : "حفظ الإعدادات"}
+          </button>
+          <button
+            onClick={() => testMutation.mutate()}
+            disabled={testMutation.isPending}
+            className="bg-blue-500 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-lg shadow-blue-500/20 disabled:opacity-50"
+          >
+            {testMutation.isPending ? "جارٍ الاختبار..." : "اختبار SMTP"}
+          </button>
+          {saved && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> تم الحفظ</span>}
+          {testMutation.isSuccess && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> الاتصال ناجح</span>}
+          {testMutation.isError && <span className="text-sm text-red-500 font-bold flex items-center gap-1"><AlertCircle className="w-4 h-4" /> فشل الاتصال</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SallaSettings() {
+  const queryClient = useQueryClient();
+  const { data: settingsData } = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => apiFetch("/settings"),
+  });
+
+  const [token, setToken] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  const saveMutation = useMutation({
+    mutationFn: (body: any) => apiFetch("/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
+        <div className="flex items-center gap-3 mb-4">
+          <ShoppingBag className="w-6 h-6 text-[#004CFF]" />
+          <h2 className="text-lg font-bold text-slate-800 dark:text-white">تكامل سلة (Salla)</h2>
+        </div>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">ربط متجرك في سلة لعرض بيانات الطلبات داخل التذاكر</p>
+
+        <div className="space-y-4">
+          <InputField
+            label="رمز الوصول (Access Token)"
+            value={token}
+            onChange={setToken}
+            dir="ltr"
+            type="password"
+            placeholder={(settingsData as any)?.salla_token ? "********" : "أدخل الرمز من لوحة تحكم سلة"}
+          />
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => saveMutation.mutate({ salla_token: token })}
+              disabled={!token || saveMutation.isPending}
+              className="bg-gradient-to-r from-[#004CFF] to-[#0066FF] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-lg disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {saveMutation.isPending ? "جارٍ الحفظ..." : "حفظ الرمز"}
+            </button>
+            {saved && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> تم الحفظ</span>}
+          </div>
+        </div>
+
+        <div className="mt-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4 border border-blue-200 dark:border-blue-800">
+          <h3 className="text-sm font-bold text-blue-700 dark:text-blue-300 mb-2">كيف تحصل على رمز الوصول؟</h3>
+          <ol className="text-sm text-blue-600 dark:text-blue-400 space-y-1 list-decimal mr-4">
+            <li>ادخل لوحة تحكم سلة</li>
+            <li>اذهب إلى الإعدادات → التطبيقات → إدارة API</li>
+            <li>أنشئ تطبيق جديد وانسخ الرمز</li>
+          </ol>
+        </div>
+
+        <div className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-400">
+          <p>&#10003; عرض تفاصيل الطلب داخل التذكرة تلقائياً</p>
+          <p>&#10003; البحث عن طلبات الزبون بالهاتف</p>
+          <p>&#10003; عرض حالة الشحن والدفع</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GoogleReviewsTab() {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["google-reviews"],
+    queryFn: () => apiFetch("/google-reviews"),
+  });
+
+  const [placeId, setPlaceId] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  const saveMutation = useMutation({
+    mutationFn: (body: any) => apiFetch("/google-reviews/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["google-reviews"] });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    },
+  });
+
+  const reviews = data?.reviews || [];
+  const avgRating = data?.average_rating || 0;
+  const totalReviews = data?.total_reviews || 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
+        <div className="flex items-center gap-3 mb-4">
+          <Star className="w-6 h-6 text-yellow-500" />
+          <h2 className="text-lg font-bold text-slate-800 dark:text-white">تقييمات Google</h2>
+        </div>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">عرض تقييمات Google Maps لمتابعة رضا الزبائن</p>
+
+        <div className="space-y-4 mb-6">
+          <InputField
+            label="Google Place ID"
+            value={placeId}
+            onChange={setPlaceId}
+            dir="ltr"
+            placeholder="ChIJ..."
+          />
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => saveMutation.mutate({ google_place_id: placeId })}
+              disabled={!placeId || saveMutation.isPending}
+              className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-lg shadow-primary/20 disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {saveMutation.isPending ? "جارٍ الحفظ..." : "حفظ"}
+            </button>
+            {saved && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> تم الحفظ</span>}
+          </div>
+        </div>
+
+        {data?.configured && (
+          <>
+            <div className="flex items-center gap-6 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl p-4 border border-yellow-200 dark:border-yellow-800 mb-4">
+              <div className="text-center">
+                <div className="text-3xl font-black text-yellow-600">{avgRating.toFixed(1)}</div>
+                <div className="flex gap-0.5 mt-1">
+                  {[1, 2, 3, 4, 5].map(s => (
+                    <Star key={s} className={`w-4 h-4 ${s <= Math.round(avgRating) ? "text-yellow-500 fill-yellow-500" : "text-slate-300"}`} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-sm font-bold text-yellow-700 dark:text-yellow-300">{totalReviews} تقييم</div>
+                <div className="text-xs text-yellow-600 dark:text-yellow-400">على Google Maps</div>
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className="text-center py-4 text-slate-500">جارٍ تحميل التقييمات...</div>
+            ) : reviews.length > 0 ? (
+              <div className="space-y-3">
+                {reviews.map((r: any, i: number) => (
+                  <div key={i} className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-4 border border-slate-200 dark:border-slate-600">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-800 dark:text-white">{r.author_name}</span>
+                        <div className="flex gap-0.5">
+                          {[1, 2, 3, 4, 5].map(s => (
+                            <Star key={s} className={`w-3 h-3 ${s <= r.rating ? "text-yellow-500 fill-yellow-500" : "text-slate-300"}`} />
+                          ))}
+                        </div>
+                      </div>
+                      <span className="text-xs text-slate-500">{r.relative_time}</span>
+                    </div>
+                    {r.text && <p className="text-sm text-slate-600 dark:text-slate-300">{r.text}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-4 text-slate-500 text-sm">
+                {data?.error || "لا توجد تقييمات حالياً"}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InputField({ label, value, onChange, dir, placeholder, type }: {
+  label: string; value: string | number; onChange: (v: string) => void; dir?: string; placeholder?: string; type?: string;
+}) {
+  return (
+    <div>
+      <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-1">{label}</label>
+      <input
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        type={type || "text"}
+        dir={dir}
+        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white text-sm outline-none focus:border-primary transition-colors"
+      />
     </div>
   );
 }

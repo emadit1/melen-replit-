@@ -1,10 +1,11 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { tickets, users, departments, notes, auditLogs } from "@workspace/db";
+import { tickets, users, departments, notes, auditLogs, settings } from "@workspace/db";
 import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
 import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
 import { authMiddleware, authOrApiKey } from "../middleware/auth";
 import { routeAIRequest } from "../services/ai-router";
+import { calculateBusinessHoursSLA, type BusinessHoursConfig } from "../utils/business-hours";
 
 interface ClassificationResult {
   department?: string;
@@ -194,7 +195,7 @@ router.get("/tickets", authOrApiKey("tickets:read"), async (req, res) => {
   }
 });
 
-router.post("/tickets", authMiddleware, async (req, res) => {
+router.post("/tickets", authOrApiKey("tickets:write"), async (req, res) => {
   try {
     const body = CreateTicketBody.parse(req.body);
     const companyId = req.user!.company_id;
@@ -205,6 +206,22 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       .where(eq(tickets.company_id, companyId));
 
     const ticketNumber = (maxTicket?.max || 0) + 1;
+
+    const [companySettings] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    const slaHours = companySettings?.sla_default_hours || 24;
+    const now = new Date();
+    let slaDeadline: Date;
+
+    if (companySettings?.sla_business_hours_only) {
+      const bhConfig: BusinessHoursConfig = {
+        start: companySettings.business_hours_start || "09:00",
+        end: companySettings.business_hours_end || "17:00",
+        days: companySettings.business_days ? JSON.parse(companySettings.business_days) : [0, 1, 2, 3, 4],
+      };
+      slaDeadline = calculateBusinessHoursSLA(now, slaHours, bhConfig);
+    } else {
+      slaDeadline = new Date(now.getTime() + slaHours * 60 * 60 * 1000);
+    }
 
     const [ticket] = await db.insert(tickets).values({
       company_id: companyId,
@@ -222,6 +239,7 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       assigned_to: body.assigned_to || null,
       description: body.description || null,
       tags: body.tags ? JSON.stringify(body.tags) : null,
+      sla_deadline: slaDeadline,
     }).returning();
 
     await db.insert(auditLogs).values({
@@ -304,7 +322,7 @@ router.get("/tickets/:id", authOrApiKey("tickets:read"), async (req, res) => {
   }
 });
 
-router.patch("/tickets/:id", authMiddleware, async (req, res) => {
+router.patch("/tickets/:id", authOrApiKey("tickets:write"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;

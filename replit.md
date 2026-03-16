@@ -54,7 +54,7 @@ artifacts-monorepo/
 5. notes - Ticket replies/internal notes
 6. notifications - User notifications
 7. wa_messages - WhatsApp message log
-8. settings - Company settings (brand, hours, WhatsApp: wa_phone_number_id, wa_verify_token, wa_access_token, wa_test_phone)
+8. settings - Company settings (brand, hours, WhatsApp, email IMAP/SMTP, sla_business_hours_only, google_place_id, salla_token)
 9. attachments - File attachments
 10. audit_logs - Activity audit trail
 11. canned_responses - Preset reply templates
@@ -90,7 +90,9 @@ All under `/api` prefix:
 - Attachments: POST /attachments
 - Audit Logs: GET /audit-logs
 - Canned Responses: CRUD /canned-responses
-- Salla: GET /salla/orders/:phone
+- Salla: GET /salla/order/:orderNumber, GET /salla/customer/:phone, GET /salla/orders
+- Email: GET/PATCH /email/settings, POST /email/test, POST /email/send
+- Google Reviews: GET /google-reviews, PATCH /google-reviews/settings
 - AI Settings: GET /ai/settings/providers, PATCH /ai/settings/providers/:provider, POST /ai/settings/providers/:provider/test, GET /ai/settings/tasks, PATCH /ai/settings/tasks/:taskType, GET /ai/settings/models
 - AI Actions: POST /ai/classify, POST /ai/suggest-reply, POST /ai/summarize, POST /ai/sentiment, POST /ai/improve-text, POST /ai/translate, POST /ai/detect-escalation
 - Knowledge Base: GET/POST/PATCH/DELETE /knowledge-base/articles, GET /knowledge-base/files
@@ -118,7 +120,7 @@ All under `/api` prefix:
 - /copilot - Sanad AI copilot chat interface
 - /ai-dashboard - AI usage tracking dashboard
 - /automation - Automation rules management (templates, create/toggle/delete rules, manual run)
-- /integrations - Webhooks, API keys, portal info, widget embed code (4 tabs)
+- /integrations - Webhooks, API keys, email settings, Salla, Google Reviews, portal info, widget embed code (7 tabs)
 - /portal - Customer portal (public, no auth, bilingual AR/EN, ticket lookup by number+phone)
 
 ## AI Copilot "سند" (Sanad)

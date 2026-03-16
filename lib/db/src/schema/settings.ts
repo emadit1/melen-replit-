@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean } from "drizzle-orm/pg-core";
 import { companies } from "./companies";
 
 export const settings = pgTable("settings", {
@@ -8,6 +8,7 @@ export const settings = pgTable("settings", {
   brand_logo: text("brand_logo"),
   brand_color: text("brand_color"),
   sla_default_hours: integer("sla_default_hours").default(24),
+  sla_business_hours_only: boolean("sla_business_hours_only").default(false),
   business_hours_start: text("business_hours_start").default("09:00"),
   business_hours_end: text("business_hours_end").default("17:00"),
   business_days: text("business_days").default("[0,1,2,3,4]"),
@@ -17,5 +18,17 @@ export const settings = pgTable("settings", {
   wa_verify_token: text("wa_verify_token"),
   wa_access_token: text("wa_access_token"),
   wa_test_phone: text("wa_test_phone"),
+  email_imap_host: text("email_imap_host"),
+  email_imap_port: integer("email_imap_port").default(993),
+  email_imap_user: text("email_imap_user"),
+  email_imap_password: text("email_imap_password"),
+  email_imap_tls: boolean("email_imap_tls").default(true),
+  email_smtp_host: text("email_smtp_host"),
+  email_smtp_port: integer("email_smtp_port").default(587),
+  email_smtp_user: text("email_smtp_user"),
+  email_smtp_password: text("email_smtp_password"),
+  email_enabled: boolean("email_enabled").default(false),
+  google_place_id: text("google_place_id"),
+  salla_token: text("salla_token"),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

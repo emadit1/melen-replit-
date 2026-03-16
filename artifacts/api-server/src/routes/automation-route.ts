@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { automationRules, tickets, users, notifications, notes } from "@workspace/db";
+import { automationRules, tickets, users, notifications, notes, settings } from "@workspace/db";
 import { eq, and, sql, lt, isNull, isNotNull, ne, desc, asc } from "drizzle-orm";
 import { authMiddleware, requireRole } from "../middleware/auth";
+import { getElapsedBusinessHours, type BusinessHoursConfig } from "../utils/business-hours";
 
 const router = Router();
 
@@ -176,6 +177,13 @@ export async function runAutomationRules(companyId: number) {
     .where(and(eq(automationRules.company_id, companyId), eq(automationRules.enabled, true)))
     .orderBy(asc(automationRules.priority));
 
+  const [companySettings] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+  const businessHoursConfig: BusinessHoursConfig | null = companySettings?.sla_business_hours_only ? {
+    start: companySettings.business_hours_start || "09:00",
+    end: companySettings.business_hours_end || "17:00",
+    days: companySettings.business_days ? JSON.parse(companySettings.business_days) : [0, 1, 2, 3, 4],
+  } : null;
+
   const results: any[] = [];
 
   for (const rule of rules) {
@@ -279,7 +287,7 @@ export async function runAutomationRules(companyId: number) {
       if (rule.trigger_type === "sla_warning") {
         const warningPercent = conditions.warning_percent || 80;
         const slaTickets = await db.execute(sql`
-          SELECT t.id, t.ticket_number, t.assigned_to, t.sla_deadline,
+          SELECT t.id, t.ticket_number, t.assigned_to, t.sla_deadline, t.created_at,
             EXTRACT(EPOCH FROM (t.sla_deadline - NOW())) / 3600 as hours_left,
             EXTRACT(EPOCH FROM (t.sla_deadline - t.created_at)) / 3600 as total_hours
           FROM tickets t
@@ -290,8 +298,25 @@ export async function runAutomationRules(companyId: number) {
         `);
 
         for (const t of slaTickets.rows as any[]) {
-          const elapsed = t.total_hours - t.hours_left;
-          const percentUsed = (elapsed / t.total_hours) * 100;
+          let percentUsed: number;
+
+          if (businessHoursConfig) {
+            const totalBizHours = getElapsedBusinessHours(
+              new Date(t.created_at),
+              new Date(t.sla_deadline),
+              businessHoursConfig
+            );
+            const elapsedBizHours = getElapsedBusinessHours(
+              new Date(t.created_at),
+              new Date(),
+              businessHoursConfig
+            );
+            percentUsed = totalBizHours > 0 ? (elapsedBizHours / totalBizHours) * 100 : 0;
+          } else {
+            const elapsed = t.total_hours - t.hours_left;
+            percentUsed = t.total_hours > 0 ? (elapsed / t.total_hours) * 100 : 0;
+          }
+
           if (percentUsed >= warningPercent && t.assigned_to) {
             await db.insert(notifications).values({
               company_id: companyId,

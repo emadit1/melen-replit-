@@ -23,6 +23,8 @@ import automationRouter from "./automation-route";
 import portalRouter from "./portal-route";
 import widgetRouter from "./widget-route";
 import webhookRouter from "./webhook-route";
+import emailRouter from "./email-route";
+import googleReviewsRouter from "./google-reviews-route";
 
 const router: IRouter = Router();
 
@@ -50,5 +52,7 @@ router.use(automationRouter);
 router.use(portalRouter);
 router.use(widgetRouter);
 router.use(webhookRouter);
+router.use(emailRouter);
+router.use(googleReviewsRouter);
 
 export default router;
