@@ -14,6 +14,36 @@ interface ClassificationResult {
   confidence?: string;
 }
 
+async function autoProcessTicket(companyId: number, ticketId: number, subject: string, description: string | null, customerName: string, userId: number) {
+  await autoClassifyTicket(companyId, ticketId, subject, description, customerName, userId);
+
+  if (description && description.length > 50) {
+    try {
+      const summaryResponse = await routeAIRequest({
+        companyId,
+        taskType: "summarize",
+        userId,
+        ticketId,
+        systemPrompt: `أنت "سند". لخص طلب العميل التالي بجملة أو جملتين مختصرتين باللغة العربية.`,
+        prompt: `الموضوع: ${subject}\nالوصف: ${description}`,
+      });
+
+      if (summaryResponse.text) {
+        await db.insert(notes).values({
+          company_id: companyId,
+          ticket_id: ticketId,
+          author_id: userId,
+          author_name: "سند (AI)",
+          content: `📋 ملخص تلقائي (سند): ${summaryResponse.text}`,
+          type: "internal",
+        });
+      }
+    } catch (e) {
+      console.error("Auto-summarize failed (non-blocking):", e instanceof Error ? e.message : "unknown error");
+    }
+  }
+}
+
 async function autoClassifyTicket(companyId: number, ticketId: number, subject: string, description: string | null, customerName: string, userId: number) {
   try {
     const response = await routeAIRequest({
@@ -202,7 +232,7 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       details: `تذكرة #${ticketNumber} - ${body.customer_name}`,
     });
 
-    autoClassifyTicket(companyId, ticket.id, body.subject, body.description || null, body.customer_name, req.user!.id);
+    autoProcessTicket(companyId, ticket.id, body.subject, body.description || null, body.customer_name, req.user!.id);
 
     return res.status(201).json({
       ...ticket,
