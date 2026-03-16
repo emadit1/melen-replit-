@@ -797,6 +797,15 @@ router.post("/reports/scheduled", authMiddleware, requireRole("admin", "supervis
           return res.status(400).json({ message: "بريد إلكتروني غير صالح في قائمة المستلمين" });
         }
       }
+      const emails: string[] = recipients.map((r: any) => r.email);
+      const validUsers = await db.execute(sql`
+        SELECT email FROM users WHERE company_id = ${companyId} AND email = ANY(${sql.raw(`ARRAY[${emails.map(e => `'${e.replace(/'/g, "''")}'`).join(",")}]`)}) AND is_active = true
+      `);
+      const validEmails = new Set((validUsers.rows as any[]).map((r: any) => r.email));
+      const invalid = emails.filter((e: string) => !validEmails.has(e));
+      if (invalid.length > 0) {
+        return res.status(400).json({ message: `مستلمون غير مسجلين في النظام: ${invalid.join(", ")}` });
+      }
     }
 
     const [created] = await db.insert(scheduledReports).values({
