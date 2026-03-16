@@ -306,6 +306,124 @@ export async function runAutomationRules(companyId: number) {
         results.push({ rule: rule.name, affected: (slaTickets.rows as any[]).length });
       }
 
+      if (rule.trigger_type === "round_robin") {
+        const unassigned = await db.execute(sql`
+          SELECT id, ticket_number FROM tickets
+          WHERE company_id = ${companyId}
+            AND status NOT IN ('closed', 'resolved')
+            AND assigned_to IS NULL
+          ORDER BY created_at ASC
+        `);
+
+        const activeAgents = await db.execute(sql`
+          SELECT id FROM users
+          WHERE company_id = ${companyId}
+            AND is_active = true
+            AND role IN ('agent', 'supervisor')
+          ORDER BY id
+        `);
+
+        const agents = activeAgents.rows as any[];
+        if (agents.length > 0) {
+          const ticketRows = unassigned.rows as any[];
+          for (let i = 0; i < ticketRows.length; i++) {
+            const agent = agents[i % agents.length];
+            await db.execute(sql`
+              UPDATE tickets SET assigned_to = ${agent.id}, updated_at = NOW()
+              WHERE id = ${ticketRows[i].id}
+            `);
+          }
+          results.push({ rule: rule.name, affected: ticketRows.length });
+        } else {
+          results.push({ rule: rule.name, affected: 0 });
+        }
+      }
+
+      if (rule.trigger_type === "new_customer") {
+        const recentTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number, t.customer_phone, t.company_id FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.created_at > NOW() - INTERVAL '15 minutes'
+            AND NOT EXISTS (
+              SELECT 1 FROM tickets t2
+              WHERE t2.company_id = t.company_id
+                AND t2.customer_phone = t.customer_phone
+                AND t2.id < t.id
+            )
+        `);
+
+        for (const t of recentTickets.rows as any[]) {
+          const welcomeMsg = actions.message || "مرحباً بك! فريقنا سيساعدك في أقرب وقت.";
+          await db.insert(notes).values({
+            company_id: companyId,
+            ticket_id: t.id,
+            author_name: "النظام",
+            content: welcomeMsg,
+            type: "public",
+          });
+        }
+        results.push({ rule: rule.name, affected: (recentTickets.rows as any[]).length });
+      }
+
+      if (rule.trigger_type === "customer_reply_after_close") {
+        const reopenedTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.status IN ('closed', 'resolved')
+            AND EXISTS (
+              SELECT 1 FROM notes n
+              WHERE n.ticket_id = t.id
+                AND n.author_id IS NULL
+                AND n.created_at > COALESCE(t.closed_at, t.updated_at)
+            )
+        `);
+
+        for (const t of reopenedTickets.rows as any[]) {
+          await db.execute(sql`
+            UPDATE tickets SET status = 'open', closed_at = NULL, updated_at = NOW()
+            WHERE id = ${t.id}
+          `);
+          await db.insert(notes).values({
+            company_id: companyId,
+            ticket_id: t.id,
+            author_name: "النظام",
+            content: "تم إعادة فتح التذكرة تلقائياً بعد رد الزبون",
+            type: "internal",
+          });
+        }
+        results.push({ rule: rule.name, affected: (reopenedTickets.rows as any[]).length });
+      }
+
+      if (rule.trigger_type === "sla_breached") {
+        const breachedTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number, t.assigned_to, t.department_id FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.status NOT IN ('closed', 'resolved')
+            AND t.sla_deadline IS NOT NULL
+            AND t.sla_deadline < NOW()
+        `);
+
+        for (const t of breachedTickets.rows as any[]) {
+          const supervisors = await db.execute(sql`
+            SELECT id FROM users
+            WHERE company_id = ${companyId}
+              AND role IN ('supervisor', 'admin')
+              AND is_active = true
+          `);
+          for (const sup of supervisors.rows as any[]) {
+            await db.insert(notifications).values({
+              company_id: companyId,
+              user_id: sup.id,
+              type: "sla_breach",
+              title: "تجاوز SLA",
+              body: `التذكرة #${t.ticket_number} تجاوزت وقت SLA المحدد`,
+              ticket_id: t.id,
+            });
+          }
+        }
+        results.push({ rule: rule.name, affected: (breachedTickets.rows as any[]).length });
+      }
+
     } catch (err: any) {
       results.push({ rule: rule.name, error: err.message });
     }

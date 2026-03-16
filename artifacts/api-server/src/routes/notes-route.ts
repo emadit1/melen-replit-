@@ -3,11 +3,11 @@ import { db } from "@workspace/db";
 import { notes, tickets, notifications, users } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { CreateNoteBody } from "@workspace/api-zod";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, authOrApiKey } from "../middleware/auth";
 
 const router: IRouter = Router();
 
-router.get("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
+router.get("/tickets/:ticketId/notes", authOrApiKey("notes:read"), async (req, res) => {
   try {
     const ticketId = parseInt(req.params.ticketId as string);
     const companyId = req.user!.company_id;
@@ -68,6 +68,10 @@ router.post("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
         });
       }
     }
+
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, "note.created", {
+      ticket_id: ticketId, ticket_number: ticket.ticket_number, note_id: note.id, type: body.type,
+    })).catch(() => {});
 
     return res.status(201).json({
       ...note,
