@@ -176,6 +176,22 @@ router.post("/wa/webhook", async (req, res) => {
     const body = req.body;
     if (body.object === "whatsapp_business_account") {
       for (const entry of body.entry || []) {
+        const phoneNumberId = entry.id;
+
+        let companyId: number | null = null;
+        if (phoneNumberId) {
+          const [match] = await db
+            .select({ company_id: settings.company_id })
+            .from(settings)
+            .where(eq(settings.wa_phone_number_id, String(phoneNumberId)));
+          companyId = match?.company_id ?? null;
+        }
+
+        if (!companyId) {
+          console.warn(`WhatsApp webhook: no company found for phone_number_id=${phoneNumberId}`);
+          continue;
+        }
+
         for (const change of entry.changes || []) {
           if (change.field === "messages") {
             for (const msg of change.value?.messages || []) {
@@ -184,7 +200,7 @@ router.post("/wa/webhook", async (req, res) => {
               const contactName = change.value?.contacts?.[0]?.profile?.name || "";
 
               await db.insert(waMessages).values({
-                company_id: 1,
+                company_id: companyId,
                 wa_id: msg.id,
                 from_number: from,
                 from_name: contactName,
