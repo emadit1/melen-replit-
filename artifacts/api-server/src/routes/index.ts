@@ -19,6 +19,10 @@ import knowledgeBaseRouter from "./knowledge-base-route";
 import copilotRouter from "./copilot-route";
 import aiDashboardRouter from "./ai-dashboard-route";
 import reportsRouter from "./reports-route";
+import automationRouter from "./automation-route";
+import portalRouter from "./portal-route";
+import widgetRouter from "./widget-route";
+import webhookRouter from "./webhook-route";
 
 const router: IRouter = Router();
 
@@ -42,5 +46,9 @@ router.use(knowledgeBaseRouter);
 router.use(copilotRouter);
 router.use(aiDashboardRouter);
 router.use(reportsRouter);
+router.use(automationRouter);
+router.use(portalRouter);
+router.use(widgetRouter);
+router.use(webhookRouter);
 
 export default router;

@@ -21,7 +21,9 @@ import {
   Bot,
   BookOpen,
   Sparkles,
-  TrendingUp
+  TrendingUp,
+  Zap,
+  Webhook,
 } from "lucide-react";
 
 const navItems = [
@@ -34,6 +36,8 @@ const navItems = [
   { href: "/knowledge-base", label: "قاعدة المعرفة", icon: BookOpen },
   { href: "/ai-dashboard", label: "تتبع الذكاء", icon: TrendingUp },
   { href: "/reports", label: "التقارير", icon: BarChart3 },
+  { href: "/automation", label: "الأتمتة", icon: Zap },
+  { href: "/integrations", label: "التكاملات", icon: Webhook },
   { href: "/ai-settings", label: "إعدادات الذكاء", icon: Sparkles },
   { href: "/settings", label: "الإعدادات", icon: Settings },
 ];

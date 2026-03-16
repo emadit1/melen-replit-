@@ -16,7 +16,7 @@ export default function Users() {
           <h2 className="text-2xl font-black text-slate-800 dark:text-white">المستخدمين</h2>
           <p className="text-slate-500 text-sm mt-1 font-medium">إدارة فريق العمل والصلاحيات</p>
         </div>
-        <button className="bg-primary text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all">
+        <button data-tour="add-user" className="bg-primary text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" />
           مستخدم جديد
         </button>

@@ -697,6 +697,8 @@ export const GetSettingsResponse = zod.object({
   session_timeout_supervisor: zod.number().nullish(),
   wa_phone_number_id: zod.string().nullish(),
   wa_verify_token: zod.string().nullish(),
+  wa_access_token_set: zod.boolean().optional(),
+  wa_test_phone: zod.string().nullish(),
   updated_at: zod.date().optional(),
 });
 
@@ -715,6 +717,8 @@ export const UpdateSettingsBody = zod.object({
   session_timeout_supervisor: zod.number().optional(),
   wa_phone_number_id: zod.string().optional(),
   wa_verify_token: zod.string().optional(),
+  wa_access_token: zod.string().optional(),
+  wa_test_phone: zod.string().optional(),
 });
 
 export const UpdateSettingsResponse = zod.object({
@@ -730,6 +734,8 @@ export const UpdateSettingsResponse = zod.object({
   session_timeout_supervisor: zod.number().nullish(),
   wa_phone_number_id: zod.string().nullish(),
   wa_verify_token: zod.string().nullish(),
+  wa_access_token_set: zod.boolean().optional(),
+  wa_test_phone: zod.string().nullish(),
   updated_at: zod.date().optional(),
 });
 

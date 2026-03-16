@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { waMessages, users, settings } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { SendWaMessageBody } from "@workspace/api-zod";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, requireRole } from "../middleware/auth";
 
 const router: IRouter = Router();
 
@@ -82,8 +82,8 @@ router.post("/wa/send", authMiddleware, async (req, res) => {
     const companyId = req.user!.company_id;
     const body = SendWaMessageBody.parse(req.body);
 
-    const waToken = process.env.WA_TOKEN;
     const [settingsRow] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    const waToken = settingsRow?.wa_access_token || process.env.WA_TOKEN;
     const phoneNumberId = settingsRow?.wa_phone_number_id || process.env.WA_PHONE_NUMBER_ID;
 
     if (waToken && phoneNumberId) {
@@ -156,16 +156,70 @@ router.patch("/wa/conversations/:phone/assign", authMiddleware, async (req, res)
   }
 });
 
-router.get("/wa/webhook", (req, res) => {
+router.post("/wa/send-test", authMiddleware, requireRole("admin"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const [settingsRow] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+
+    const waToken = settingsRow?.wa_access_token || process.env.WA_TOKEN;
+    const phoneNumberId = settingsRow?.wa_phone_number_id || process.env.WA_PHONE_NUMBER_ID;
+    const testPhone = settingsRow?.wa_test_phone;
+
+    if (!testPhone) {
+      return res.status(400).json({ message: "لم يتم تحديد رقم الاختبار في الإعدادات" });
+    }
+    if (!waToken || !phoneNumberId) {
+      return res.status(400).json({ message: "إعدادات واتساب غير مكتملة (Phone Number ID أو Access Token)" });
+    }
+
+    const waRes = await fetch(`https://graph.facebook.com/v20.0/${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${waToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: testPhone.replace(/\D/g, ""),
+        type: "text",
+        text: { body: "رسالة تجريبية من نظام ميلين - WhatsApp Test Message" },
+      }),
+    });
+    const waData = await waRes.json();
+
+    if (!waRes.ok) {
+      return res.status(400).json({ message: "فشل إرسال الرسالة التجريبية", details: waData });
+    }
+
+    return res.json({ message: "تم إرسال الرسالة التجريبية بنجاح", data: waData });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/wa/webhook", async (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
-  const verifyToken = process.env.WA_VERIFY_TOKEN;
-  if (!verifyToken) {
-    return res.status(503).json({ message: "WA_VERIFY_TOKEN not configured" });
+
+  if (!token || !mode) {
+    return res.sendStatus(403);
   }
 
-  if (mode === "subscribe" && token === verifyToken) {
+  const [matchedSettings] = await db
+    .select({ company_id: settings.company_id })
+    .from(settings)
+    .where(eq(settings.wa_verify_token, token as string));
+
+  if (!matchedSettings) {
+    const verifyToken = process.env.WA_VERIFY_TOKEN;
+    if (verifyToken && mode === "subscribe" && token === verifyToken) {
+      return res.status(200).send(challenge);
+    }
+    return res.sendStatus(403);
+  }
+
+  if (mode === "subscribe") {
     return res.status(200).send(challenge);
   }
   return res.sendStatus(403);

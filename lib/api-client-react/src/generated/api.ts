@@ -2543,6 +2543,79 @@ export const useSendWaMessage = <
 };
 
 /**
+ * @summary Send a test WhatsApp message using saved settings
+ */
+export const getSendWaTestMessageUrl = () => {
+  return `/api/wa/send-test`;
+};
+
+export const sendWaTestMessage = async (
+  options?: RequestInit,
+): Promise<MessageResponse> => {
+  return customFetch<MessageResponse>(getSendWaTestMessageUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+  });
+};
+
+export const getSendWaTestMessageMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendWaTestMessage>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof sendWaTestMessage>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["sendWaTestMessage"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof sendWaTestMessage>>,
+    void
+  > = () => {
+    return sendWaTestMessage(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export const useSendWaTestMessage = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendWaTestMessage>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof sendWaTestMessage>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getSendWaTestMessageMutationOptions(options));
+};
+
+/**
  * @summary Update conversation status
  */
 export const getUpdateWaConversationStatusUrl = (phone: string) => {
