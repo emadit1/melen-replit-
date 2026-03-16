@@ -26,7 +26,7 @@ router.post("/widget/init", async (req, res) => {
     `);
 
     if (existing.rows && existing.rows.length > 0) {
-      const t = existing.rows[0] as any;
+      const t = existing.rows[0] as unknown as { id: number; ticket_number: number };
       const msgs = await db.execute(sql`
         SELECT id, author_name, content, type, created_at FROM notes
         WHERE ticket_id = ${t.id} AND type = 'public'
@@ -39,7 +39,7 @@ router.post("/widget/init", async (req, res) => {
       SELECT COALESCE(MAX(ticket_number), 0) + 1 as next_num
       FROM tickets WHERE company_id = ${company.id}
     `);
-    const nextNum = (numResult.rows as any[])[0]?.next_num || 1;
+    const nextNum = (numResult.rows as unknown as { next_num: number }[])[0]?.next_num || 1;
 
     const [ticket] = await db.insert(tickets).values({
       company_id: company.id,
@@ -54,8 +54,8 @@ router.post("/widget/init", async (req, res) => {
     }).returning();
 
     return res.status(201).json({ ticket_id: ticket.id, ticket_number: ticket.ticket_number, messages: [] });
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 
@@ -97,8 +97,8 @@ router.post("/widget/message", async (req, res) => {
     })).catch(() => {});
 
     return res.status(201).json(note);
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 
@@ -130,8 +130,8 @@ router.get("/widget/messages/:ticketId", async (req, res) => {
     `);
 
     return res.json({ messages: msgs.rows || [] });
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 
@@ -150,8 +150,8 @@ router.get("/widget/config/:slug", async (req, res) => {
       color: companySettings?.brand_color || company.brand_color || "#E85C36",
       slug: company.slug,
     });
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 

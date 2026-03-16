@@ -113,8 +113,8 @@ router.post("/portal/lookup", async (req, res) => {
         color: companySettings?.brand_color || company.brand_color || "#E85C36",
       },
     });
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 
@@ -156,8 +156,8 @@ router.post("/portal/reply", async (req, res) => {
     })).catch(() => {});
 
     return res.status(201).json(note);
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 
@@ -175,8 +175,8 @@ router.get("/portal/branding/:slug", async (req, res) => {
       logo: companySettings?.brand_logo || null,
       color: companySettings?.brand_color || company.brand_color || "#E85C36",
     });
-  } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: e instanceof Error ? e.message : "خطأ غير متوقع" });
   }
 });
 

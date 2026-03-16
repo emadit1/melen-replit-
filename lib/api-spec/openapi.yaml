@@ -1116,12 +1116,12 @@ paths:
             schema:
               $ref: "#/components/schemas/PortalReplyRequest"
       responses:
-        "200":
-          description: Reply posted
+        "201":
+          description: Reply posted (returns the created note object)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MessageResponse"
+                $ref: "#/components/schemas/NoteResponse"
 
   /portal/upload:
     post:
@@ -1491,6 +1491,26 @@ components:
         message:
           type: string
       required: [message]
+
+    NoteResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+        company_id:
+          type: integer
+        author_name:
+          type: string
+        content:
+          type: string
+        type:
+          type: string
+          enum: [public, internal]
+        created_at:
+          type: string
+          format: date-time
 
     LoginRequest:
       type: object
