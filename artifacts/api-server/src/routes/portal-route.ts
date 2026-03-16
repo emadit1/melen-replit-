@@ -24,26 +24,40 @@ router.post("/portal/lookup", async (req, res) => {
     const [company] = await db.select().from(companies).where(eq(companies.slug, company_slug));
     if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
 
-    let lookupCondition: string;
+    let result;
     if (order_number) {
-      lookupCondition = `AND t.order_number = '${order_number.replace(/'/g, "''")}'`;
+      result = await db.execute(sql`
+        SELECT t.id, t.ticket_number, t.subject, t.customer_name, t.customer_phone,
+          t.order_number, t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
+          t.closed_at, t.sla_deadline,
+          COALESCE(d.name, '') as department_name
+        FROM tickets t
+        LEFT JOIN departments d ON t.department_id = d.id
+        WHERE t.company_id = ${company.id}
+          AND t.order_number = ${String(order_number)}
+          AND t.customer_phone = ${String(phone)}
+        ORDER BY t.created_at DESC
+        LIMIT 1
+      `);
     } else {
-      lookupCondition = `AND t.ticket_number = ${parseInt(ticket_number)}`;
+      const ticketNum = parseInt(ticket_number);
+      if (isNaN(ticketNum)) {
+        return res.status(400).json({ message: "رقم التذكرة غير صالح" });
+      }
+      result = await db.execute(sql`
+        SELECT t.id, t.ticket_number, t.subject, t.customer_name, t.customer_phone,
+          t.order_number, t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
+          t.closed_at, t.sla_deadline,
+          COALESCE(d.name, '') as department_name
+        FROM tickets t
+        LEFT JOIN departments d ON t.department_id = d.id
+        WHERE t.company_id = ${company.id}
+          AND t.ticket_number = ${ticketNum}
+          AND t.customer_phone = ${String(phone)}
+        ORDER BY t.created_at DESC
+        LIMIT 1
+      `);
     }
-
-    const result = await db.execute(sql.raw(`
-      SELECT t.id, t.ticket_number, t.subject, t.customer_name, t.customer_phone,
-        t.order_number, t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
-        t.closed_at, t.sla_deadline,
-        COALESCE(d.name, '') as department_name
-      FROM tickets t
-      LEFT JOIN departments d ON t.department_id = d.id
-      WHERE t.company_id = ${company.id}
-        ${lookupCondition}
-        AND t.customer_phone = '${phone.replace(/'/g, "''")}'
-      ORDER BY t.created_at DESC
-      LIMIT 1
-    `));
 
     if (!result.rows || result.rows.length === 0) {
       const msg = order_number

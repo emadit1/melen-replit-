@@ -1123,6 +1123,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /portal/upload:
+    post:
+      operationId: portalUpload
+      tags: [portal]
+      summary: Upload file attachment from customer portal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalUploadRequest"
+      responses:
+        "201":
+          description: Attachment created
+          content:
+            application/json:
+              schema:
+                type: object
+
   /widget/init:
     post:
       operationId: widgetInit
@@ -1420,33 +1439,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
-  /salla/customers/search:
+  /salla/customer/{phone}:
     get:
-      operationId: sallaSearchCustomers
+      operationId: sallaGetCustomer
       tags: [settings]
-      summary: Search Salla customers
+      summary: Get Salla customer by phone
       parameters:
-        - name: q
-          in: query
+        - name: phone
+          in: path
+          required: true
           schema:
             type: string
       responses:
         "200":
-          description: Customer results
+          description: Customer data
           content:
             application/json:
               schema:
                 type: object
 
-  /salla/customers/{customerId}/orders:
+  /salla/orders:
     get:
-      operationId: sallaCustomerOrders
+      operationId: sallaListOrders
       tags: [settings]
-      summary: Get Salla customer orders
+      summary: List Salla orders
       parameters:
-        - name: customerId
-          in: path
-          required: true
+        - name: customer_id
+          in: query
           schema:
             type: string
       responses:
@@ -2331,6 +2350,25 @@ components:
         content:
           type: string
         company_slug:
+          type: string
+
+    PortalUploadRequest:
+      type: object
+      required: [ticket_id, phone, company_slug, file_name, file_url]
+      properties:
+        ticket_id:
+          type: integer
+        ticket_number:
+          type: integer
+        phone:
+          type: string
+        company_slug:
+          type: string
+        file_name:
+          type: string
+        file_url:
+          type: string
+        file_type:
           type: string
 
     WidgetInitRequest:
