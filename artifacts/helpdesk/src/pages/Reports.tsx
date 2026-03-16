@@ -11,15 +11,16 @@ import {
   FileText, Flame, ArrowUpRight, ArrowDownRight, Minus, RefreshCw, Eye
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 type Tab = "overview" | "agents" | "departments" | "sla" | "heatmap";
 
-const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
-  { id: "overview", label: "نظرة عامة", icon: BarChart3 },
-  { id: "agents", label: "أداء الوكلاء", icon: Users },
-  { id: "departments", label: "الأقسام", icon: Layers },
-  { id: "sla", label: "SLA", icon: Shield },
-  { id: "heatmap", label: "خريطة الحرارة", icon: Flame },
+const ALL_TABS: { id: Tab; label: string; icon: React.ElementType; roles: string[] }[] = [
+  { id: "overview", label: "نظرة عامة", icon: BarChart3, roles: ["admin", "supervisor", "agent"] },
+  { id: "agents", label: "أداء الوكلاء", icon: Users, roles: ["admin", "supervisor"] },
+  { id: "departments", label: "الأقسام", icon: Layers, roles: ["admin", "supervisor"] },
+  { id: "sla", label: "SLA", icon: Shield, roles: ["admin", "supervisor", "agent"] },
+  { id: "heatmap", label: "خريطة الحرارة", icon: Flame, roles: ["admin", "supervisor", "agent"] },
 ];
 
 const PRESETS = [
@@ -60,6 +61,9 @@ function TrendBadge({ value, suffix = "%" }: { value: number; suffix?: string })
 }
 
 export default function Reports() {
+  const { user } = useAuth();
+  const userRole = user?.role || "agent";
+  const TABS = useMemo(() => ALL_TABS.filter(t => t.roles.includes(userRole)), [userRole]);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [preset, setPreset] = useState(30);
   const [showPresets, setShowPresets] = useState(false);
@@ -143,11 +147,11 @@ export default function Reports() {
     queryFn: () => apiFetch<any>("/reports/spike-check"),
   });
 
-  const handleExport = useCallback(async (type: string) => {
+  const handleExport = useCallback(async (type: string, format: string = "csv") => {
     try {
       const token = localStorage.getItem("auth_token");
       const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-      const response = await fetch(`${base}/api/reports/export?${qp}&type=${type}`, {
+      const response = await fetch(`${base}/api/reports/export?${qp}&type=${type}&format=${format}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) throw new Error("Export failed");
@@ -157,7 +161,8 @@ export default function Reports() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `report_${type}_${dateFrom}.csv`;
+      const ext = format === "xlsx" ? "xlsx" : "csv";
+      a.download = `report_${type}_${dateFrom}.${ext}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch { }
@@ -243,13 +248,24 @@ export default function Reports() {
               </div>
             )}
           </div>
-          <button
-            onClick={() => handleExport("tickets")}
-            className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-sm"
-          >
-            <Download className="w-4 h-4" />
-            تصدير CSV
-          </button>
+          {(userRole === "admin" || userRole === "supervisor") && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleExport("tickets", "csv")}
+                className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-sm"
+              >
+                <Download className="w-4 h-4" />
+                CSV
+              </button>
+              <button
+                onClick={() => handleExport("tickets", "xlsx")}
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all"
+              >
+                <FileText className="w-4 h-4" />
+                Excel
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -422,9 +438,12 @@ export default function Reports() {
 
         {activeTab === "agents" && (
           <motion.div key="agents" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
-            <div className="flex justify-end">
-              <button onClick={() => handleExport("agents")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-4 py-2 rounded-xl font-bold flex items-center gap-2 text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
-                <Download className="w-4 h-4" /> تصدير أداء الوكلاء
+            <div className="flex justify-end gap-2">
+              <button onClick={() => handleExport("agents", "csv")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-4 py-2 rounded-xl font-bold flex items-center gap-2 text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                <Download className="w-4 h-4" /> CSV
+              </button>
+              <button onClick={() => handleExport("agents", "xlsx")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-4 py-2 rounded-xl font-bold flex items-center gap-2 text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                <FileText className="w-4 h-4" /> Excel
               </button>
             </div>
             <Card className="overflow-hidden">

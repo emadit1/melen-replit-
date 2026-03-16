@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { tickets, users, departments, notes, dashboardConfigs } from "@workspace/db";
 import { eq, and, sql, count, gte, lte, desc } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
+import * as XLSX from "xlsx";
 
 const router: IRouter = Router();
 
@@ -22,6 +23,57 @@ function sanitizeCsvValue(val: string): string {
   return val;
 }
 
+function requireRole(...roles: string[]) {
+  return (req: any, res: any, next: any) => {
+    const role = req.user?.role;
+    if (!roles.includes(role)) {
+      return res.status(403).json({ message: "ليس لديك صلاحية الوصول لهذا التقرير" });
+    }
+    next();
+  };
+}
+
+function getScopeFilter(req: any): { role: string; userId: number; deptId: number | null } {
+  return {
+    role: req.user!.role,
+    userId: req.user!.id,
+    deptId: req.user!.department_id,
+  };
+}
+
+function scopeSQL(alias: string, scope: { role: string; userId: number; deptId: number | null }): string {
+  if (scope.role === "admin") return "";
+  if (scope.role === "supervisor" && scope.deptId) return ` AND ${alias}.department_id = ${scope.deptId}`;
+  return ` AND ${alias}.assigned_to = ${scope.userId}`;
+}
+
+function sendExport(res: any, rows: any[], filename: string, format: string) {
+  if (format === "xlsx") {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "تقرير");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}.xlsx"`);
+    return res.send(Buffer.from(buf));
+  }
+
+  const headers = Object.keys(rows[0]);
+  const csvLines = [
+    "\uFEFF" + headers.join(","),
+    ...rows.map((r: any) => headers.map(h => {
+      let val = r[h] == null ? "" : String(r[h]);
+      val = sanitizeCsvValue(val);
+      return val.includes(",") || val.includes('"') || val.includes("\n")
+        ? `"${val.replace(/"/g, '""')}"`
+        : val;
+    }).join(","))
+  ];
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}.csv"`);
+  return res.send(csvLines.join("\n"));
+}
+
 function dateFilter(companyId: number, dateFrom: Date, dateTo: Date) {
   return and(
     eq(tickets.company_id, companyId),
@@ -33,7 +85,8 @@ function dateFilter(companyId: number, dateFrom: Date, dateTo: Date) {
 router.get("/reports/overview", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
-    const where = dateFilter(companyId, dateFrom, dateTo);
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       WITH range_tickets AS (
@@ -41,6 +94,7 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
         WHERE company_id = ${companyId}
           AND created_at >= ${dateFrom}
           AND created_at <= ${dateTo}
+          ${scopeClause}
       ),
       frt AS (
         SELECT AVG(EXTRACT(EPOCH FROM (n.created_at - t.created_at)) / 60) as avg_frt_minutes
@@ -68,6 +122,7 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
         FROM tickets
         WHERE company_id = ${companyId}
           AND status NOT IN ('closed', 'resolved')
+          ${scopeClause}
       ),
       reopen AS (
         SELECT
@@ -116,6 +171,8 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
 router.get("/reports/heatmap", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       SELECT
@@ -126,6 +183,7 @@ router.get("/reports/heatmap", authMiddleware, async (req, res) => {
       WHERE company_id = ${companyId}
         AND created_at >= ${dateFrom}
         AND created_at <= ${dateTo}
+        ${scopeClause}
       GROUP BY day_of_week, hour_of_day
       ORDER BY day_of_week, hour_of_day
     `);
@@ -139,6 +197,8 @@ router.get("/reports/heatmap", authMiddleware, async (req, res) => {
 router.get("/reports/trends", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       WITH created AS (
@@ -146,6 +206,7 @@ router.get("/reports/trends", authMiddleware, async (req, res) => {
         FROM tickets
         WHERE company_id = ${companyId}
           AND created_at >= ${dateFrom} AND created_at <= ${dateTo}
+          ${scopeClause}
         GROUP BY created_at::date
       ),
       resolved AS (
@@ -154,6 +215,7 @@ router.get("/reports/trends", authMiddleware, async (req, res) => {
         WHERE company_id = ${companyId}
           AND closed_at IS NOT NULL
           AND closed_at >= ${dateFrom} AND closed_at <= ${dateTo}
+          ${scopeClause}
         GROUP BY closed_at::date
       )
       SELECT
@@ -174,6 +236,8 @@ router.get("/reports/trends", authMiddleware, async (req, res) => {
 router.get("/reports/comparison", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
     const p1From = new Date(req.query.p1_from as string || new Date(Date.now() - 7 * 86400000).toISOString());
     const p1To = new Date(req.query.p1_to as string || new Date().toISOString());
     const p2From = new Date(req.query.p2_from as string || new Date(Date.now() - 14 * 86400000).toISOString());
@@ -187,7 +251,7 @@ router.get("/reports/comparison", authMiddleware, async (req, res) => {
           COALESCE(AVG(CASE WHEN closed_at IS NOT NULL THEN EXTRACT(EPOCH FROM (closed_at - created_at)) / 3600 END), 0) as avg_resolution,
           COUNT(CASE WHEN sla_deadline IS NOT NULL AND closed_at IS NOT NULL AND closed_at <= sla_deadline THEN 1 END)::int as sla_met,
           COUNT(CASE WHEN sla_deadline IS NOT NULL THEN 1 END)::int as sla_total
-        FROM tickets WHERE company_id = ${companyId} AND created_at >= ${p1From} AND created_at <= ${p1To}
+        FROM tickets WHERE company_id = ${companyId} AND created_at >= ${p1From} AND created_at <= ${p1To} ${scopeClause}
       ),
       p2 AS (
         SELECT
@@ -196,7 +260,7 @@ router.get("/reports/comparison", authMiddleware, async (req, res) => {
           COALESCE(AVG(CASE WHEN closed_at IS NOT NULL THEN EXTRACT(EPOCH FROM (closed_at - created_at)) / 3600 END), 0) as avg_resolution,
           COUNT(CASE WHEN sla_deadline IS NOT NULL AND closed_at IS NOT NULL AND closed_at <= sla_deadline THEN 1 END)::int as sla_met,
           COUNT(CASE WHEN sla_deadline IS NOT NULL THEN 1 END)::int as sla_total
-        FROM tickets WHERE company_id = ${companyId} AND created_at >= ${p2From} AND created_at <= ${p2To}
+        FROM tickets WHERE company_id = ${companyId} AND created_at >= ${p2From} AND created_at <= ${p2To} ${scopeClause}
       )
       SELECT
         p1.total as p1_total, p1.resolved as p1_resolved, p1.avg_resolution as p1_avg_resolution, p1.sla_met as p1_sla_met, p1.sla_total as p1_sla_total,
@@ -224,9 +288,10 @@ router.get("/reports/comparison", authMiddleware, async (req, res) => {
   }
 });
 
-router.get("/reports/agents", authMiddleware, async (req, res) => {
+router.get("/reports/agents", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
 
     const result = await db.execute(sql`
       SELECT
@@ -253,6 +318,7 @@ router.get("/reports/agents", authMiddleware, async (req, res) => {
         ORDER BY n.created_at ASC LIMIT 1
       ) first_note ON true
       WHERE u.company_id = ${companyId} AND u.role IN ('agent', 'supervisor', 'admin')
+        ${sql.raw(scope.role === "supervisor" && scope.deptId ? ` AND u.department_id = ${scope.deptId}` : "")}
       GROUP BY u.id, u.full_name, u.role, d.name
       ORDER BY total_tickets DESC
     `);
@@ -263,9 +329,10 @@ router.get("/reports/agents", authMiddleware, async (req, res) => {
   }
 });
 
-router.get("/reports/departments", authMiddleware, async (req, res) => {
+router.get("/reports/departments", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
 
     const result = await db.execute(sql`
       SELECT
@@ -282,6 +349,7 @@ router.get("/reports/departments", authMiddleware, async (req, res) => {
       LEFT JOIN tickets t ON t.department_id = d.id AND t.company_id = ${companyId}
         AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
       WHERE d.company_id = ${companyId}
+        ${sql.raw(scope.role === "supervisor" && scope.deptId ? ` AND d.id = ${scope.deptId}` : "")}
       GROUP BY d.id, d.name, d.color
       ORDER BY total_tickets DESC
     `);
@@ -295,6 +363,8 @@ router.get("/reports/departments", authMiddleware, async (req, res) => {
 router.get("/reports/ticket-reasons", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       SELECT
@@ -305,6 +375,7 @@ router.get("/reports/ticket-reasons", authMiddleware, async (req, res) => {
       WHERE company_id = ${companyId}
         AND created_at >= ${dateFrom}
         AND created_at <= ${dateTo}
+        ${scopeClause}
       GROUP BY category
       ORDER BY ticket_count DESC
       LIMIT 15
@@ -319,6 +390,8 @@ router.get("/reports/ticket-reasons", authMiddleware, async (req, res) => {
 router.get("/reports/sla", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("t", scope));
 
     const byDept = await db.execute(sql`
       SELECT
@@ -330,6 +403,7 @@ router.get("/reports/sla", authMiddleware, async (req, res) => {
       LEFT JOIN departments d ON t.department_id = d.id
       WHERE t.company_id = ${companyId}
         AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+        ${scopeClause}
       GROUP BY d.name
       ORDER BY total DESC
     `);
@@ -344,6 +418,7 @@ router.get("/reports/sla", authMiddleware, async (req, res) => {
       JOIN users u ON t.assigned_to = u.id
       WHERE t.company_id = ${companyId}
         AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+        ${scopeClause}
       GROUP BY u.full_name
       ORDER BY total DESC
     `);
@@ -360,6 +435,8 @@ router.get("/reports/sla", authMiddleware, async (req, res) => {
 router.get("/reports/backlog", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       SELECT
@@ -379,16 +456,19 @@ router.get("/reports/backlog", authMiddleware, async (req, res) => {
       FROM tickets
       WHERE company_id = ${companyId}
         AND status NOT IN ('closed', 'resolved')
+        ${scopeClause}
       GROUP BY age_bucket, sort_order
       ORDER BY sort_order
     `);
 
-    const [totalRow] = await db.select({ count: count() }).from(tickets).where(
-      and(eq(tickets.company_id, companyId), sql`status NOT IN ('closed', 'resolved')`)
-    );
+    const totalResult = await db.execute(sql`
+      SELECT COUNT(*)::int as cnt FROM tickets
+      WHERE company_id = ${companyId} AND status NOT IN ('closed', 'resolved') ${scopeClause}
+    `);
 
+    const totalRow = (totalResult.rows as any[])[0];
     return res.json({
-      total_backlog: totalRow?.count || 0,
+      total_backlog: totalRow?.cnt || 0,
       by_age: result.rows || [],
     });
   } catch (e: any) {
@@ -399,6 +479,8 @@ router.get("/reports/backlog", authMiddleware, async (req, res) => {
 router.get("/reports/forecast", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       SELECT
@@ -408,6 +490,7 @@ router.get("/reports/forecast", authMiddleware, async (req, res) => {
       FROM tickets
       WHERE company_id = ${companyId}
         AND created_at >= NOW() - INTERVAL '8 weeks'
+        ${scopeClause}
       GROUP BY created_at::date, EXTRACT(DOW FROM created_at)
       ORDER BY date
     `);
@@ -448,11 +531,13 @@ router.get("/reports/forecast", authMiddleware, async (req, res) => {
 router.get("/reports/spike-check", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("tickets", scope));
 
     const result = await db.execute(sql`
       WITH daily AS (
         SELECT created_at::date as date, COUNT(*)::int as cnt
-        FROM tickets WHERE company_id = ${companyId} AND created_at >= NOW() - INTERVAL '30 days'
+        FROM tickets WHERE company_id = ${companyId} AND created_at >= NOW() - INTERVAL '30 days' ${scopeClause}
         GROUP BY created_at::date
       ),
       stats AS (
@@ -460,7 +545,7 @@ router.get("/reports/spike-check", authMiddleware, async (req, res) => {
       ),
       today_count AS (
         SELECT COUNT(*)::int as cnt FROM tickets
-        WHERE company_id = ${companyId} AND created_at >= CURRENT_DATE
+        WHERE company_id = ${companyId} AND created_at >= CURRENT_DATE ${scopeClause}
       )
       SELECT
         t.cnt as today_count,
@@ -481,10 +566,13 @@ router.get("/reports/spike-check", authMiddleware, async (req, res) => {
   }
 });
 
-router.get("/reports/export", authMiddleware, async (req, res) => {
+router.get("/reports/export", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
     const type = (req.query.type as string) || "tickets";
+    const format = (req.query.format as string) || "csv";
+    const scope = getScopeFilter(req);
+    const scopeClause = sql.raw(scopeSQL("t", scope));
 
     if (type === "tickets") {
       const result = await db.execute(sql`
@@ -507,6 +595,7 @@ router.get("/reports/export", authMiddleware, async (req, res) => {
         WHERE t.company_id = ${companyId}
           AND t.created_at >= ${dateFrom}
           AND t.created_at <= ${dateTo}
+          ${scopeClause}
         ORDER BY t.created_at DESC
       `);
 
@@ -515,21 +604,7 @@ router.get("/reports/export", authMiddleware, async (req, res) => {
         return res.status(200).json({ message: "لا توجد بيانات للتصدير" });
       }
 
-      const headers = Object.keys(rows[0]);
-      const csvLines = [
-        "\uFEFF" + headers.join(","),
-        ...rows.map(r => headers.map(h => {
-          let val = r[h] == null ? "" : String(r[h]);
-          val = sanitizeCsvValue(val);
-          return val.includes(",") || val.includes('"') || val.includes("\n")
-            ? `"${val.replace(/"/g, '""')}"`
-            : val;
-        }).join(","))
-      ];
-
-      res.setHeader("Content-Type", "text/csv; charset=utf-8");
-      res.setHeader("Content-Disposition", `attachment; filename="tickets_report_${dateFrom.toISOString().split("T")[0]}_${dateTo.toISOString().split("T")[0]}.csv"`);
-      return res.send(csvLines.join("\n"));
+      return sendExport(res, rows, `tickets_report_${dateFrom.toISOString().split("T")[0]}_${dateTo.toISOString().split("T")[0]}`, format);
     }
 
     if (type === "agents") {
@@ -545,6 +620,7 @@ router.get("/reports/export", authMiddleware, async (req, res) => {
           AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
         LEFT JOIN departments d ON u.department_id = d.id
         WHERE u.company_id = ${companyId} AND u.role IN ('agent','supervisor','admin')
+          ${sql.raw(scope.role === "supervisor" && scope.deptId ? ` AND u.department_id = ${scope.deptId}` : "")}
         GROUP BY u.full_name, d.name
         ORDER BY "إجمالي التذاكر" DESC
       `);
@@ -552,19 +628,7 @@ router.get("/reports/export", authMiddleware, async (req, res) => {
       const rows = result.rows as any[];
       if (rows.length === 0) return res.status(200).json({ message: "لا توجد بيانات" });
 
-      const headers = Object.keys(rows[0]);
-      const csvLines = [
-        "\uFEFF" + headers.join(","),
-        ...rows.map(r => headers.map(h => {
-          let val = r[h] == null ? "" : String(r[h]);
-          val = sanitizeCsvValue(val);
-          return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
-        }).join(","))
-      ];
-
-      res.setHeader("Content-Type", "text/csv; charset=utf-8");
-      res.setHeader("Content-Disposition", `attachment; filename="agents_report.csv"`);
-      return res.send(csvLines.join("\n"));
+      return sendExport(res, rows, "agents_report", format);
     }
 
     return res.status(400).json({ message: "نوع التقرير غير صالح" });
