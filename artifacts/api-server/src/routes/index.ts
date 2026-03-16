@@ -18,6 +18,7 @@ import aiActionsRouter from "./ai-actions-route";
 import knowledgeBaseRouter from "./knowledge-base-route";
 import copilotRouter from "./copilot-route";
 import aiDashboardRouter from "./ai-dashboard-route";
+import reportsRouter from "./reports-route";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,6 @@ router.use(aiActionsRouter);
 router.use(knowledgeBaseRouter);
 router.use(copilotRouter);
 router.use(aiDashboardRouter);
+router.use(reportsRouter);
 
 export default router;

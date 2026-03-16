@@ -12,3 +12,4 @@ export * from "./canned-responses";
 export * from "./ai-provider-configs";
 export * from "./knowledge-base";
 export * from "./copilot";
+export * from "./dashboard-configs";
