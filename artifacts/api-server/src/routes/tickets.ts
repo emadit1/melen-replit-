@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { tickets, users, departments, notes, auditLogs } from "@workspace/db";
 import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
 import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, authOrApiKey } from "../middleware/auth";
 import { routeAIRequest } from "../services/ai-router";
 
 interface ClassificationResult {
@@ -99,7 +99,7 @@ async function autoClassifyTicket(companyId: number, ticketId: number, subject: 
 
 const router: IRouter = Router();
 
-router.get("/tickets", authMiddleware, async (req, res) => {
+router.get("/tickets", authOrApiKey("tickets:read"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
     const { status, priority, department_id, assigned_to, search, page = "1", limit = "20" } = req.query;
@@ -252,7 +252,7 @@ router.post("/tickets", authMiddleware, async (req, res) => {
   }
 });
 
-router.get("/tickets/:id", authMiddleware, async (req, res) => {
+router.get("/tickets/:id", authOrApiKey("tickets:read"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
@@ -346,6 +346,11 @@ router.patch("/tickets/:id", authMiddleware, async (req, res) => {
       details: JSON.stringify(body),
     });
 
+    const webhookEvent = (body.status === "closed" || body.status === "resolved") ? "ticket.closed" : "ticket.updated";
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, webhookEvent, {
+      ticket_id: id, ticket_number: updated.ticket_number, changes: body,
+    })).catch(() => {});
+
     return res.json({
       ...updated,
       tags: updated.tags ? JSON.parse(updated.tags) : null,
@@ -412,6 +417,11 @@ router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
       details: `تم تغيير الحالة إلى ${status}`,
     });
 
+    const statusEvent = (status === "closed" || status === "resolved") ? "ticket.closed" : "ticket.updated";
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, statusEvent, {
+      ticket_id: id, ticket_number: updated.ticket_number, status,
+    })).catch(() => {});
+
     return res.json({
       ...updated,
       tags: updated.tags ? JSON.parse(updated.tags) : null,
@@ -446,6 +456,10 @@ router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
       action: "ticket_assigned",
       details: `تم تعيين التذكرة`,
     });
+
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, "ticket.assigned", {
+      ticket_id: id, ticket_number: updated.ticket_number, assigned_to,
+    })).catch(() => {});
 
     return res.json({
       ...updated,
