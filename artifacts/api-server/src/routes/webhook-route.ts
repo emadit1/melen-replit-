@@ -55,7 +55,7 @@ router.post("/webhooks", authMiddleware, requireRole("admin"), async (req, res) 
 router.patch("/webhooks/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
 
     const [existing] = await db.select().from(webhookConfigs)
       .where(and(eq(webhookConfigs.id, id), eq(webhookConfigs.company_id, companyId)));
@@ -81,7 +81,7 @@ router.patch("/webhooks/:id", authMiddleware, requireRole("admin"), async (req, 
 router.delete("/webhooks/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
 
     const [existing] = await db.select().from(webhookConfigs)
       .where(and(eq(webhookConfigs.id, id), eq(webhookConfigs.company_id, companyId)));
@@ -156,7 +156,7 @@ router.post("/api-keys", authMiddleware, requireRole("admin"), async (req, res) 
 router.delete("/api-keys/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
 
     const [existing] = await db.select().from(apiKeys)
       .where(and(eq(apiKeys.id, id), eq(apiKeys.company_id, companyId)));

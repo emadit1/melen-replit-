@@ -13,7 +13,7 @@ async function getSallaToken(companyId: number): Promise<string | null> {
 
 router.get("/salla/order/:orderNumber", authMiddleware, async (req, res) => {
   try {
-    const { orderNumber } = req.params;
+    const orderNumber = req.params.orderNumber as string;
     const sallaToken = await getSallaToken(req.user!.company_id);
 
     if (!sallaToken) {
@@ -67,7 +67,7 @@ router.get("/salla/order/:orderNumber", authMiddleware, async (req, res) => {
 
 router.get("/salla/customer/:phone", authMiddleware, async (req, res) => {
   try {
-    const { phone } = req.params;
+    const phone = req.params.phone as string;
     const sallaToken = await getSallaToken(req.user!.company_id);
 
     if (!sallaToken) {

@@ -84,7 +84,7 @@ router.post("/portal/lookup", async (req, res) => {
       return res.status(404).json({ message: msg });
     }
 
-    const ticket = result.rows[0] as PortalTicketRow;
+    const ticket = result.rows[0] as unknown as PortalTicketRow;
 
     const notesResult = await db.execute(sql`
       SELECT id, author_name, content, type, created_at FROM notes
@@ -159,7 +159,7 @@ router.post("/portal/reply", async (req, res) => {
 
 router.get("/portal/branding/:slug", async (req, res) => {
   try {
-    const slug = req.params.slug;
+    const slug = req.params.slug as string;
     const [company] = await db.select().from(companies).where(eq(companies.slug, slug));
     if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
 
