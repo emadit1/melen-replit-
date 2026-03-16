@@ -13,6 +13,11 @@ import auditLogsRouter from "./audit-logs-route";
 import dashboardRouter from "./dashboard-route";
 import sallaRouter from "./salla-route";
 import cannedResponsesRouter from "./canned-responses-route";
+import aiSettingsRouter from "./ai-settings-route";
+import aiActionsRouter from "./ai-actions-route";
+import knowledgeBaseRouter from "./knowledge-base-route";
+import copilotRouter from "./copilot-route";
+import aiDashboardRouter from "./ai-dashboard-route";
 
 const router: IRouter = Router();
 
@@ -30,5 +35,10 @@ router.use(auditLogsRouter);
 router.use(dashboardRouter);
 router.use(sallaRouter);
 router.use(cannedResponsesRouter);
+router.use(aiSettingsRouter);
+router.use(aiActionsRouter);
+router.use(knowledgeBaseRouter);
+router.use(copilotRouter);
+router.use(aiDashboardRouter);
 
 export default router;
