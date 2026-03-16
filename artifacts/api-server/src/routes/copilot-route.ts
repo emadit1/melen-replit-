@@ -33,7 +33,7 @@ router.get("/copilot/conversations", authMiddleware, async (req, res) => {
       created_at: c.created_at.toISOString(),
       updated_at: c.updated_at.toISOString(),
     })));
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في جلب المحادثات" });
   }
 });
@@ -54,7 +54,7 @@ router.post("/copilot/conversations", authMiddleware, async (req, res) => {
       created_at: conv.created_at.toISOString(),
       updated_at: conv.updated_at.toISOString(),
     });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في إنشاء المحادثة" });
   }
 });
@@ -77,7 +77,7 @@ router.get("/copilot/conversations/:id/messages", authMiddleware, async (req, re
       ...m,
       created_at: m.created_at.toISOString(),
     })));
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في جلب الرسائل" });
   }
 });
@@ -168,7 +168,7 @@ router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, r
         res.end();
       },
     );
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (!res.headersSent) {
       return res.status(500).json({ message: "حدث خطأ في معالجة الرسالة" });
     }

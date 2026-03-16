@@ -61,7 +61,7 @@ router.post("/ai/classify", authMiddleware, async (req, res) => {
     } catch {
       return res.json({ raw: response.text, provider: response.provider, model: response.model });
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في التصنيف" });
   }
 });
@@ -118,7 +118,7 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
     } catch {
       return res.json({ suggested_reply: response.text, confidence: "medium", provider: response.provider, model: response.model });
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -150,7 +150,7 @@ router.post("/ai/summarize", authMiddleware, async (req, res) => {
     });
 
     return res.json({ summary: response.text, provider: response.provider, model: response.model });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -183,7 +183,7 @@ router.post("/ai/sentiment", authMiddleware, async (req, res) => {
     } catch {
       return res.json({ sentiment: "neutral", label_ar: "محايد", score: 50, provider: response.provider });
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -202,7 +202,7 @@ router.post("/ai/improve-text", authMiddleware, async (req, res) => {
     });
 
     return res.json({ improved_text: response.text, provider: response.provider, model: response.model });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -221,7 +221,7 @@ router.post("/ai/translate", authMiddleware, async (req, res) => {
     });
 
     return res.json({ translated_text: response.text, provider: response.provider, model: response.model });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -253,7 +253,7 @@ router.post("/ai/detect-escalation", authMiddleware, async (req, res) => {
     } catch {
       return res.json({ needs_escalation: false, reason: "", provider: response.provider });
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
