@@ -58,11 +58,7 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
 
     if (!updated) return res.status(404).json({ message: "الإعدادات غير موجودة" });
 
-    return res.json({
-      ...updated,
-      business_days: updated.business_days ? JSON.parse(updated.business_days) : [0, 1, 2, 3, 4],
-      updated_at: updated.updated_at.toISOString(),
-    });
+    return res.json(sanitizeSettings(updated));
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
   }
