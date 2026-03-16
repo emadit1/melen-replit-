@@ -4,6 +4,68 @@ import { tickets, users, departments, notes, auditLogs } from "@workspace/db";
 import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
 import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
 import { authMiddleware } from "../middleware/auth";
+import { routeAIRequest } from "../services/ai-router";
+
+interface ClassificationResult {
+  department?: string;
+  priority?: string;
+  category?: string;
+  tags?: string[];
+  confidence?: string;
+}
+
+async function autoClassifyTicket(companyId: number, ticketId: number, subject: string, description: string | null, customerName: string, userId: number) {
+  try {
+    const response = await routeAIRequest({
+      companyId,
+      taskType: "classify",
+      userId,
+      ticketId,
+      jsonMode: true,
+      systemPrompt: `أنت "سند"، مساعد ذكي لتصنيف تذاكر الدعم الفني. صنف التذكرة التالية.
+أجب بصيغة JSON فقط بالشكل التالي:
+{
+  "department": "الدعم الفني" أو "المبيعات" أو "الشحن والتوصيل",
+  "priority": "low" أو "normal" أو "high" أو "urgent",
+  "category": "فئة المشكلة",
+  "tags": ["وسم1", "وسم2"],
+  "confidence": "high" أو "medium" أو "low"
+}`,
+      prompt: `الموضوع: ${subject || "بدون موضوع"}\nالوصف: ${description || "بدون وصف"}\nاسم العميل: ${customerName || "غير محدد"}`,
+    });
+
+    const classification: ClassificationResult = JSON.parse(response.text);
+
+    if (classification.confidence === "high" || classification.confidence === "medium") {
+      const updateData: Record<string, unknown> = {};
+
+      if (classification.category) {
+        updateData.category = classification.category;
+      }
+      if (classification.tags && Array.isArray(classification.tags)) {
+        updateData.tags = JSON.stringify(classification.tags);
+      }
+      if (classification.priority && ["low", "normal", "high", "urgent"].includes(classification.priority)) {
+        updateData.priority = classification.priority;
+      }
+
+      if (classification.department) {
+        const [dept] = await db.select({ id: departments.id })
+          .from(departments)
+          .where(and(eq(departments.company_id, companyId), eq(departments.name, classification.department)));
+        if (dept) {
+          updateData.department_id = dept.id;
+        }
+      }
+
+      if (Object.keys(updateData).length > 0) {
+        await db.update(tickets).set(updateData).where(eq(tickets.id, ticketId));
+      }
+    }
+  } catch (e) {
+    console.error("Auto-classification failed (non-blocking):", e instanceof Error ? e.message : "unknown error");
+  }
+}
 
 const router: IRouter = Router();
 
@@ -139,6 +201,8 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       action: "ticket_created",
       details: `تذكرة #${ticketNumber} - ${body.customer_name}`,
     });
+
+    autoClassifyTicket(companyId, ticket.id, body.subject, body.description || null, body.customer_name, req.user!.id);
 
     return res.status(201).json({
       ...ticket,
