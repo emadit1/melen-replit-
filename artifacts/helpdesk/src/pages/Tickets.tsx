@@ -1,13 +1,35 @@
 import React, { useState } from "react";
 import { useListTickets, useUpdateTicketStatus } from "@workspace/api-client-react";
+import { useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Filter, MoreHorizontal, Plus, X, MessageSquare, Clock, Send, Ticket as TicketIcon } from "lucide-react";
+import { Search, Filter, MoreHorizontal, Plus, X, MessageSquare, Clock, Send, Ticket as TicketIcon, Sparkles, Brain, MessageSquarePlus, FileText, Smile, Frown, Meh, Copy, Check } from "lucide-react";
 import { formatRelativeTime, getStatusColor, getStatusLabel, getPriorityLabel, cn, getPriorityColor } from "@/lib/utils";
+import { apiFetch } from "@/lib/api";
 
 export default function Tickets() {
   const [activeTab, setActiveTab] = useState<string>("");
   const [search, setSearch] = useState("");
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+  const [showSanad, setShowSanad] = useState(false);
+  const [sentimentData, setSentimentData] = useState<any>(null);
+  const [suggestedReply, setSuggestedReply] = useState<any>(null);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const sentimentMutation = useMutation({
+    mutationFn: (data: { text: string; ticket_id: number }) => apiFetch("/ai/sentiment", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: (data) => setSentimentData(data),
+  });
+
+  const suggestReplyMutation = useMutation({
+    mutationFn: (data: { ticket_id: number }) => apiFetch("/ai/suggest-reply", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: (data) => setSuggestedReply(data),
+  });
+
+  const summarizeMutation = useMutation({
+    mutationFn: (data: { ticket_id: number }) => apiFetch("/ai/summarize", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: (data) => setSummary(data.summary),
+  });
 
   const { data, isLoading, refetch } = useListTickets({ 
     status: activeTab || undefined,
@@ -226,6 +248,94 @@ export default function Tickets() {
                     <div className="text-center py-8 text-sm text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
                       لا توجد ردود بعد
                     </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-primary" />
+                        المساعد سند
+                      </h4>
+                      <button
+                        onClick={() => setShowSanad(!showSanad)}
+                        className="text-xs font-bold text-primary hover:text-primary/80 transition-colors"
+                      >
+                        {showSanad ? "إخفاء" : "إظهار"}
+                      </button>
+                    </div>
+
+                    <AnimatePresence>
+                      {showSanad && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden space-y-3"
+                        >
+                          <div className="flex gap-2 flex-wrap">
+                            <button
+                              onClick={() => sentimentMutation.mutate({ text: selectedTicket.description || selectedTicket.subject, ticket_id: selectedTicket.id })}
+                              disabled={sentimentMutation.isPending}
+                              className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-500/20 transition-colors disabled:opacity-50"
+                            >
+                              <Brain className="w-3.5 h-3.5" />
+                              {sentimentMutation.isPending ? "جاري..." : "تحليل المشاعر"}
+                            </button>
+                            <button
+                              onClick={() => suggestReplyMutation.mutate({ ticket_id: selectedTicket.id })}
+                              disabled={suggestReplyMutation.isPending}
+                              className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+                            >
+                              <MessageSquarePlus className="w-3.5 h-3.5" />
+                              {suggestReplyMutation.isPending ? "جاري..." : "اقتراح رد"}
+                            </button>
+                            <button
+                              onClick={() => summarizeMutation.mutate({ ticket_id: selectedTicket.id })}
+                              disabled={summarizeMutation.isPending}
+                              className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors disabled:opacity-50"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              {summarizeMutation.isPending ? "جاري..." : "تلخيص"}
+                            </button>
+                          </div>
+
+                          {sentimentData && (
+                            <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-700">
+                              <div className="flex items-center gap-2 mb-1">
+                                {sentimentData.sentiment === "angry" ? <Frown className="w-4 h-4 text-red-500" /> : sentimentData.sentiment === "satisfied" ? <Smile className="w-4 h-4 text-emerald-500" /> : <Meh className="w-4 h-4 text-amber-500" />}
+                                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${sentimentData.sentiment === "angry" ? "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400" : sentimentData.sentiment === "satisfied" ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400" : "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"}`}>
+                                  {sentimentData.label_ar} ({sentimentData.score}%)
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">{sentimentData.reason}</p>
+                            </div>
+                          )}
+
+                          {suggestedReply && (
+                            <div className="bg-emerald-50/50 dark:bg-emerald-500/5 rounded-xl p-3 border border-emerald-100 dark:border-emerald-500/20">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">الرد المقترح</span>
+                                <button
+                                  onClick={() => { navigator.clipboard.writeText(suggestedReply.suggested_reply); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                                  className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 transition-colors"
+                                >
+                                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+                              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">{suggestedReply.suggested_reply}</p>
+                              {suggestedReply.notes && <p className="text-xs text-slate-400 mt-2 border-t border-emerald-100 dark:border-emerald-500/20 pt-2">{suggestedReply.notes}</p>}
+                            </div>
+                          )}
+
+                          {summary && (
+                            <div className="bg-blue-50/50 dark:bg-blue-500/5 rounded-xl p-3 border border-blue-100 dark:border-blue-500/20">
+                              <span className="text-xs font-bold text-blue-700 dark:text-blue-400 block mb-1">ملخص التذكرة</span>
+                              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{summary}</p>
+                            </div>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
 

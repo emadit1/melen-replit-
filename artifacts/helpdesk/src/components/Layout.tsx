@@ -17,16 +17,24 @@ import {
   Menu,
   X,
   Moon,
-  Sun
+  Sun,
+  Bot,
+  BookOpen,
+  Sparkles,
+  TrendingUp
 } from "lucide-react";
 
 const navItems = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
   { href: "/tickets", label: "التذاكر", icon: Ticket },
   { href: "/inbox", label: "صندوق الوارد", icon: MessageCircle, badge: 3 },
+  { href: "/copilot", label: "المساعد سند", icon: Bot },
   { href: "/departments", label: "الأقسام", icon: Building2 },
   { href: "/users", label: "المستخدمين", icon: Users },
+  { href: "/knowledge-base", label: "قاعدة المعرفة", icon: BookOpen },
+  { href: "/ai-dashboard", label: "تتبع الذكاء", icon: TrendingUp },
   { href: "/reports", label: "التقارير", icon: BarChart3 },
+  { href: "/ai-settings", label: "إعدادات الذكاء", icon: Sparkles },
   { href: "/settings", label: "الإعدادات", icon: Settings },
 ];
 

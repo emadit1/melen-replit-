@@ -2,7 +2,7 @@
 
 ## Overview
 
-Arabic-first customer support SaaS system. pnpm workspace monorepo using TypeScript. Multi-tenant with company_id on every table. JWT auth with bcrypt passwords.
+Arabic-first customer support SaaS system. pnpm workspace monorepo using TypeScript. Multi-tenant with company_id on every table. JWT auth with bcrypt passwords. AI copilot "سند" (Sanad) with multi-model routing (Gemini/Claude/DeepSeek).
 
 ## Stack
 
@@ -16,6 +16,7 @@ Arabic-first customer support SaaS system. pnpm workspace monorepo using TypeScr
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **AI**: Google Gemini (via Replit AI Integrations), Claude, DeepSeek (via API keys)
 
 ## Structure
 
@@ -28,7 +29,8 @@ artifacts-monorepo/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks + custom-fetch with auto auth
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
+│   ├── db/                 # Drizzle ORM schema + DB connection
+│   └── integrations-gemini-ai/ # Gemini AI integration via Replit proxy
 ├── scripts/                # Utility scripts
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
@@ -56,6 +58,13 @@ artifacts-monorepo/
 9. attachments - File attachments
 10. audit_logs - Activity audit trail
 11. canned_responses - Preset reply templates
+12. ai_provider_configs - AI provider settings (Gemini/Claude/DeepSeek) per company
+13. ai_task_configs - AI task-to-model mapping per company
+14. ai_usage_logs - AI token usage tracking
+15. knowledge_base_articles - Knowledge base articles for AI context
+16. knowledge_base_files - Uploaded files for knowledge base
+17. copilot_conversations - Copilot chat sessions
+18. copilot_messages - Copilot chat messages
 
 ## API Routes
 
@@ -73,18 +82,63 @@ All under `/api` prefix:
 - Audit Logs: GET /audit-logs
 - Canned Responses: CRUD /canned-responses
 - Salla: GET /salla/orders/:phone
+- AI Settings: GET /ai/settings/providers, PATCH /ai/settings/providers/:provider, POST /ai/settings/providers/:provider/test, GET /ai/settings/tasks, PATCH /ai/settings/tasks/:taskType, GET /ai/settings/models
+- AI Actions: POST /ai/classify, POST /ai/suggest-reply, POST /ai/summarize, POST /ai/sentiment, POST /ai/improve-text, POST /ai/translate, POST /ai/detect-escalation
+- Knowledge Base: GET/POST/PATCH/DELETE /knowledge-base/articles, GET /knowledge-base/files
+- Copilot: GET/POST /copilot/conversations, GET/POST /copilot/conversations/:id/messages (SSE streaming)
+- AI Dashboard: GET /ai/dashboard/stats
 
 ## Frontend Pages
 
 - /login - Login page (dark theme, RTL)
 - / - Dashboard with KPIs, charts, recent tickets
-- /tickets - Ticket list with filters, search, detail panel
+- /tickets - Ticket list with filters, search, detail panel + Sanad AI panel
 - /departments - Department management
 - /users - User management
 - /inbox - WhatsApp inbox
 - /reports - Reports
 - /settings - Company settings
 - /setup - First-time setup
+- /ai-settings - AI provider & task routing configuration
+- /knowledge-base - Knowledge base article management
+- /copilot - Sanad AI copilot chat interface
+- /ai-dashboard - AI usage tracking dashboard
+
+## AI Copilot "سند" (Sanad)
+
+### Architecture
+- Multi-model router (`ai-router.ts`): Routes tasks to Gemini/Claude/DeepSeek based on per-company config
+- Default: All tasks use gemini-2.5-flash (cheapest)
+- Gemini uses Replit AI Integrations (no API key needed)
+- Claude/DeepSeek require admin-provided API keys stored in ai_provider_configs
+- Token usage logged in ai_usage_logs for tracking
+
+### AI Tasks
+- classify: Auto-classify tickets (department, priority, category, tags)
+- suggest_reply: AI reply suggestions using ticket context + knowledge base + canned responses
+- summarize: Ticket conversation summary
+- sentiment: Customer sentiment analysis (angry/neutral/satisfied)
+- improve_text: Text improvement for agent replies
+- translate: Translation
+- detect_escalation: Auto-detect if ticket needs supervisor escalation
+- copilot: Interactive chat assistant with streaming (SSE)
+
+### Available Models
+- Gemini: gemini-2.5-flash, gemini-2.5-pro, gemini-3-flash-preview, gemini-3-pro-preview, gemini-3.1-pro-preview
+- Claude: claude-haiku-4-5, claude-sonnet-4-6, claude-opus-4-6
+- DeepSeek: deepseek-chat, deepseek-reasoner
+
+### Frontend Integration
+- AI Settings page: Provider cards, task-model mapping table, test connection
+- Knowledge Base page: CRUD articles that AI uses for context
+- Copilot page: Chat interface with streaming, conversation history, suggested questions
+- AI Dashboard: Usage stats, charts (by task, by provider, daily usage)
+- Ticket Detail: Sanad panel with sentiment analysis, suggest reply, summarize buttons
+
+### API Helper (Frontend)
+- `artifacts/helpdesk/src/lib/api.ts`: Direct fetch helper with auth for AI endpoints (not in OpenAPI codegen yet)
+- `apiFetch<T>(path, options)`: Authenticated JSON fetch
+- `apiStream(path, body, onChunk, onDone)`: SSE streaming for copilot
 
 ## Design System
 
@@ -108,6 +162,8 @@ Run: `pnpm --filter @workspace/api-spec run codegen`
 This generates:
 1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
 2. `lib/api-zod/src/generated/` — Zod schemas
+
+Note: AI endpoints are NOT yet in OpenAPI spec. They use direct fetch via `lib/api.ts`.
 
 ## TypeScript & Composite Projects
 
@@ -150,6 +206,10 @@ Generated Zod schemas from OpenAPI spec.
 ### `lib/api-client-react` (`@workspace/api-client-react`)
 
 Generated React Query hooks + custom fetch with auto-auth token injection.
+
+### `lib/integrations-gemini-ai` (`@workspace/integrations-gemini-ai`)
+
+Gemini AI integration via Replit AI Integrations proxy. Uses AI_INTEGRATIONS_GEMINI_BASE_URL + AI_INTEGRATIONS_GEMINI_API_KEY (auto-set).
 
 ### `scripts` (`@workspace/scripts`)
 

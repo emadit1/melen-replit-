@@ -15,6 +15,10 @@ import Inbox from "@/pages/Inbox";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import Setup from "@/pages/Setup";
+import AISettings from "@/pages/AISettings";
+import KnowledgeBase from "@/pages/KnowledgeBase";
+import Copilot from "@/pages/Copilot";
+import AIDashboard from "@/pages/AIDashboard";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -69,6 +73,18 @@ function Router() {
       </Route>
       <Route path="/settings">
         {() => <ProtectedRoute component={Settings} />}
+      </Route>
+      <Route path="/ai-settings">
+        {() => <ProtectedRoute component={AISettings} />}
+      </Route>
+      <Route path="/knowledge-base">
+        {() => <ProtectedRoute component={KnowledgeBase} />}
+      </Route>
+      <Route path="/copilot">
+        {() => <ProtectedRoute component={Copilot} />}
+      </Route>
+      <Route path="/ai-dashboard">
+        {() => <ProtectedRoute component={AIDashboard} />}
       </Route>
       
       <Route component={NotFound} />

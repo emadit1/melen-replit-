@@ -9,3 +9,6 @@ export * from "./settings";
 export * from "./attachments";
 export * from "./audit-logs";
 export * from "./canned-responses";
+export * from "./ai-provider-configs";
+export * from "./knowledge-base";
+export * from "./copilot";
