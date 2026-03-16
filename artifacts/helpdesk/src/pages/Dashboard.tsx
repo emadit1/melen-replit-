@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Clock, CheckCircle2, AlertCircle, RefreshCw, Settings2,
-  X, Eye, EyeOff
+  X, Eye, EyeOff, GripVertical, ChevronUp, ChevronDown
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip,
@@ -93,6 +93,20 @@ export default function Dashboard() {
   const toggleWidget = useCallback((id: WidgetId) => {
     setLocalWidgets(prev => {
       const next = prev.includes(id) ? prev.filter(w => w !== id) : [...prev, id];
+      setConfigDirty(true);
+      return next;
+    });
+  }, []);
+
+  const moveWidget = useCallback((id: WidgetId, direction: "up" | "down") => {
+    setLocalWidgets(prev => {
+      const idx = prev.indexOf(id);
+      if (idx === -1) return prev;
+      if (direction === "up" && idx === 0) return prev;
+      if (direction === "down" && idx === prev.length - 1) return prev;
+      const next = [...prev];
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
       setConfigDirty(true);
       return next;
     });
@@ -408,28 +422,51 @@ export default function Dashboard() {
                   <X className="w-5 h-5 text-slate-500" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-5 space-y-3">
-                {ALL_WIDGETS.map(w => {
+              <div className="flex-1 overflow-y-auto p-5 space-y-2">
+                <p className="text-xs font-bold text-slate-400 uppercase mb-2">الترتيب والعرض</p>
+                {[...localWidgets.map(id => ALL_WIDGETS.find(w => w.id === id)!), ...ALL_WIDGETS.filter(w => !localWidgets.includes(w.id))].map((w, idx) => {
                   const visible = localWidgets.includes(w.id);
+                  const visibleIdx = visible ? localWidgets.indexOf(w.id) : -1;
                   return (
                     <div
                       key={w.id}
-                      onClick={() => toggleWidget(w.id)}
-                      className={`p-4 rounded-xl border cursor-pointer transition-all ${visible
+                      className={`p-3 rounded-xl border transition-all ${visible
                         ? "border-primary/30 bg-primary/5"
-                        : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                        : "border-slate-200 dark:border-slate-700"
                         }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${visible ? "bg-primary/10 text-primary" : "bg-slate-100 dark:bg-slate-700 text-slate-400"}`}>
-                            {visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-slate-800 dark:text-white">{w.label}</p>
-                            <p className="text-xs text-slate-500">{w.description}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          {visible && <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />}
+                          <button
+                            onClick={() => toggleWidget(w.id)}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? "bg-primary/10 text-primary" : "bg-slate-100 dark:bg-slate-700 text-slate-400"}`}
+                          >
+                            {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          </button>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-800 dark:text-white truncate">{w.label}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{w.description}</p>
                           </div>
                         </div>
+                        {visible && (
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              onClick={() => moveWidget(w.id, "up")}
+                              disabled={visibleIdx === 0}
+                              className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+                            </button>
+                            <button
+                              onClick={() => moveWidget(w.id, "down")}
+                              disabled={visibleIdx === localWidgets.length - 1}
+                              className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
