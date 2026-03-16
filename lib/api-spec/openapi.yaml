@@ -31,6 +31,20 @@ tags:
     description: Audit log operations
   - name: dashboard
     description: Dashboard statistics
+  - name: automation
+    description: Automation rules engine
+  - name: portal
+    description: Customer portal (public)
+  - name: widget
+    description: Chat widget
+  - name: webhooks
+    description: Webhook configurations
+  - name: api-keys
+    description: API key management
+  - name: email
+    description: Email integration
+  - name: google-reviews
+    description: Google Reviews integration
 
 paths:
   /healthz:
@@ -950,6 +964,499 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /automation/rules:
+    get:
+      operationId: listAutomationRules
+      tags: [automation]
+      summary: List automation rules
+      responses:
+        "200":
+          description: List of automation rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutomationRule"
+    post:
+      operationId: createAutomationRule
+      tags: [automation]
+      summary: Create automation rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAutomationRuleRequest"
+      responses:
+        "201":
+          description: Rule created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutomationRule"
+
+  /automation/rules/{id}:
+    patch:
+      operationId: updateAutomationRule
+      tags: [automation]
+      summary: Update automation rule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAutomationRuleRequest"
+      responses:
+        "200":
+          description: Rule updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutomationRule"
+    delete:
+      operationId: deleteAutomationRule
+      tags: [automation]
+      summary: Delete automation rule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Rule deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /automation/templates:
+    get:
+      operationId: listAutomationTemplates
+      tags: [automation]
+      summary: List built-in automation templates
+      responses:
+        "200":
+          description: Templates list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutomationTemplate"
+
+  /automation/run:
+    post:
+      operationId: runAutomation
+      tags: [automation]
+      summary: Manually trigger automation rules
+      responses:
+        "200":
+          description: Automation run result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /portal/branding/{slug}:
+    get:
+      operationId: getPortalBranding
+      tags: [portal]
+      summary: Get company branding for portal
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Branding info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalBranding"
+
+  /portal/lookup:
+    post:
+      operationId: portalLookup
+      tags: [portal]
+      summary: Lookup ticket by order/ticket number and phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalLookupRequest"
+      responses:
+        "200":
+          description: Ticket found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalLookupResponse"
+
+  /portal/reply:
+    post:
+      operationId: portalReply
+      tags: [portal]
+      summary: Submit reply from customer portal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalReplyRequest"
+      responses:
+        "200":
+          description: Reply posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /widget/init:
+    post:
+      operationId: widgetInit
+      tags: [widget]
+      summary: Initialize chat widget session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WidgetInitRequest"
+      responses:
+        "200":
+          description: Widget session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetInitResponse"
+
+  /widget/message:
+    post:
+      operationId: widgetMessage
+      tags: [widget]
+      summary: Send message from widget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WidgetMessageRequest"
+      responses:
+        "200":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /widget/messages/{ticketId}:
+    get:
+      operationId: widgetMessages
+      tags: [widget]
+      summary: Get widget messages for a ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Messages list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WidgetMessage"
+
+  /widget/config/{slug}:
+    get:
+      operationId: widgetConfig
+      tags: [widget]
+      summary: Get widget configuration for a company
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Widget config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetConfig"
+
+  /webhooks:
+    get:
+      operationId: listWebhooks
+      tags: [webhooks]
+      summary: List webhook configs
+      responses:
+        "200":
+          description: Webhooks list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WebhookConfig"
+    post:
+      operationId: createWebhook
+      tags: [webhooks]
+      summary: Create webhook config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebhookRequest"
+      responses:
+        "201":
+          description: Webhook created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookConfig"
+
+  /webhooks/{id}:
+    patch:
+      operationId: updateWebhook
+      tags: [webhooks]
+      summary: Update webhook config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebhookRequest"
+      responses:
+        "200":
+          description: Webhook updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookConfig"
+    delete:
+      operationId: deleteWebhook
+      tags: [webhooks]
+      summary: Delete webhook config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Webhook deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /api-keys:
+    get:
+      operationId: listApiKeys
+      tags: [api-keys]
+      summary: List API keys
+      responses:
+        "200":
+          description: API keys list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiKey"
+    post:
+      operationId: createApiKey
+      tags: [api-keys]
+      summary: Create API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+      responses:
+        "201":
+          description: API key created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+
+  /api-keys/{id}:
+    delete:
+      operationId: deleteApiKey
+      tags: [api-keys]
+      summary: Delete API key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: API key deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /email/settings:
+    get:
+      operationId: getEmailSettings
+      tags: [email]
+      summary: Get email integration settings
+      responses:
+        "200":
+          description: Email settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailSettings"
+    patch:
+      operationId: updateEmailSettings
+      tags: [email]
+      summary: Update email integration settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailSettings"
+      responses:
+        "200":
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /email/test:
+    post:
+      operationId: testEmailConnection
+      tags: [email]
+      summary: Test SMTP connection
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /email/send:
+    post:
+      operationId: sendEmail
+      tags: [email]
+      summary: Send email reply for a ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendEmailRequest"
+      responses:
+        "200":
+          description: Email sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /google-reviews:
+    get:
+      operationId: getGoogleReviews
+      tags: [google-reviews]
+      summary: Get Google Reviews and settings
+      responses:
+        "200":
+          description: Reviews data and settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleReviewsData"
+
+  /google-reviews/settings:
+    patch:
+      operationId: updateGoogleReviewsSettings
+      tags: [google-reviews]
+      summary: Update Google Reviews settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleReviewsSettings"
+      responses:
+        "200":
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /salla/customers/search:
+    get:
+      operationId: sallaSearchCustomers
+      tags: [settings]
+      summary: Search Salla customers
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Customer results
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /salla/customers/{customerId}/orders:
+    get:
+      operationId: sallaCustomerOrders
+      tags: [settings]
+      summary: Get Salla customer orders
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Orders list
+          content:
+            application/json:
+              schema:
+                type: object
+
 components:
   schemas:
     HealthStatus:
@@ -1726,3 +2233,297 @@ components:
           type: string
         is_shared:
           type: boolean
+
+    AutomationRule:
+      type: object
+      properties:
+        id:
+          type: integer
+        company_id:
+          type: integer
+        name:
+          type: string
+        trigger:
+          type: string
+        conditions:
+          type: object
+        actions:
+          type: object
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    CreateAutomationRuleRequest:
+      type: object
+      required: [name, trigger, actions]
+      properties:
+        name:
+          type: string
+        trigger:
+          type: string
+        conditions:
+          type: object
+        actions:
+          type: object
+        enabled:
+          type: boolean
+
+    AutomationTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        name_ar:
+          type: string
+        trigger:
+          type: string
+        conditions:
+          type: object
+        actions:
+          type: object
+
+    PortalBranding:
+      type: object
+      properties:
+        name:
+          type: string
+        logo:
+          type: string
+          nullable: true
+        color:
+          type: string
+
+    PortalLookupRequest:
+      type: object
+      required: [phone, company_slug]
+      properties:
+        ticket_number:
+          type: string
+        order_number:
+          type: string
+        phone:
+          type: string
+        company_slug:
+          type: string
+
+    PortalLookupResponse:
+      type: object
+      properties:
+        ticket:
+          type: object
+        branding:
+          $ref: "#/components/schemas/PortalBranding"
+
+    PortalReplyRequest:
+      type: object
+      required: [ticket_id, phone, content, company_slug]
+      properties:
+        ticket_id:
+          type: integer
+        ticket_number:
+          type: integer
+        phone:
+          type: string
+        content:
+          type: string
+        company_slug:
+          type: string
+
+    WidgetInitRequest:
+      type: object
+      required: [company_slug]
+      properties:
+        company_slug:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        subject:
+          type: string
+
+    WidgetInitResponse:
+      type: object
+      properties:
+        ticket_id:
+          type: integer
+        ticket_number:
+          type: integer
+        session_token:
+          type: string
+
+    WidgetMessageRequest:
+      type: object
+      required: [ticket_id, content, session_token]
+      properties:
+        ticket_id:
+          type: integer
+        content:
+          type: string
+        session_token:
+          type: string
+
+    WidgetMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        content:
+          type: string
+        author_name:
+          type: string
+        type:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    WidgetConfig:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+        logo:
+          type: string
+          nullable: true
+
+    WebhookConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+        company_id:
+          type: integer
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+        secret:
+          type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    CreateWebhookRequest:
+      type: object
+      required: [url, events]
+      properties:
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+        secret:
+          type: string
+        enabled:
+          type: boolean
+
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        key_prefix:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CreateApiKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+
+    ApiKeyCreated:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        key:
+          type: string
+        key_prefix:
+          type: string
+
+    EmailSettings:
+      type: object
+      properties:
+        email_enabled:
+          type: boolean
+        email_imap_host:
+          type: string
+        email_imap_port:
+          type: integer
+        email_imap_user:
+          type: string
+        email_imap_password:
+          type: string
+        email_imap_tls:
+          type: boolean
+        email_smtp_host:
+          type: string
+        email_smtp_port:
+          type: integer
+        email_smtp_user:
+          type: string
+        email_smtp_password:
+          type: string
+        email_smtp_from:
+          type: string
+
+    SendEmailRequest:
+      type: object
+      required: [ticket_id, to, subject, body]
+      properties:
+        ticket_id:
+          type: integer
+        to:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+
+    GoogleReviewsSettings:
+      type: object
+      properties:
+        google_place_id:
+          type: string
+
+    GoogleReviewsData:
+      type: object
+      properties:
+        rating:
+          type: number
+        total_reviews:
+          type: integer
+        reviews:
+          type: array
+          items:
+            type: object
