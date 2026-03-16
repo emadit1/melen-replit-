@@ -680,6 +680,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /wa/send-test:
+    post:
+      operationId: sendWaTestMessage
+      tags: [wa-messages]
+      summary: Send a test WhatsApp message using saved settings
+      responses:
+        "200":
+          description: Test message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
   /wa/webhook:
     get:
       operationId: verifyWaWebhook
@@ -1457,6 +1470,11 @@ components:
         wa_verify_token:
           type: string
           nullable: true
+        wa_access_token_set:
+          type: boolean
+        wa_test_phone:
+          type: string
+          nullable: true
         updated_at:
           type: string
           format: date-time
@@ -1487,6 +1505,10 @@ components:
         wa_phone_number_id:
           type: string
         wa_verify_token:
+          type: string
+        wa_access_token:
+          type: string
+        wa_test_phone:
           type: string
 
     Attachment:

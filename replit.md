@@ -54,7 +54,7 @@ artifacts-monorepo/
 5. notes - Ticket replies/internal notes
 6. notifications - User notifications
 7. wa_messages - WhatsApp message log
-8. settings - Company settings (key/value)
+8. settings - Company settings (brand, hours, WhatsApp: wa_phone_number_id, wa_verify_token, wa_access_token, wa_test_phone)
 9. attachments - File attachments
 10. audit_logs - Activity audit trail
 11. canned_responses - Preset reply templates
@@ -82,7 +82,7 @@ All under `/api` prefix:
 - Scheduled Reports: GET/POST/PATCH/DELETE /reports/scheduled
 - Ticket Ratings: POST /reports/rate-ticket
 - Notifications: GET/PATCH /notifications
-- WhatsApp: POST /wa/send, POST /wa/webhook
+- WhatsApp: POST /wa/send, POST /wa/send-test (admin only), POST /wa/webhook
 - Settings: GET/PATCH /settings
 - Attachments: POST /attachments
 - Audit Logs: GET /audit-logs
@@ -103,7 +103,7 @@ All under `/api` prefix:
 - /users - User management
 - /inbox - WhatsApp inbox
 - /reports - Advanced Reports & Analytics (real-time KPIs, heatmap, agent/dept perf, SLA, trends, backlog, forecast, CSV export)
-- /settings - Company settings
+- /settings - Company settings (tabs: general, brand, hours, WhatsApp, canned, security)
 - /setup - First-time setup
 - /ai-settings - AI provider & task routing configuration
 - /knowledge-base - Knowledge base article management
@@ -153,6 +153,17 @@ All under `/api` prefix:
 - Primary color: #E85C36 (orange)
 - Font: Tajawal (Arabic), system sans for Latin
 - Component library: shadcn/ui components in artifacts/helpdesk/src/components/ui/
+
+## Interactive Tour Guide
+
+- TourProvider context in `artifacts/helpdesk/src/context/TourContext.tsx`
+- TourGuide component in `artifacts/helpdesk/src/components/TourGuide.tsx`
+- 6 steps: WhatsApp setup, Create department, Add agent, Test message, Business hours, Knowledge base
+- Welcome modal on first admin login, completion modal after tour
+- Tour state persisted in localStorage per user (`melen_tour_{userId}`)
+- "Restart Tour" button in Settings page sidebar
+- Auto-switches Settings tab when tour navigates to WhatsApp/hours steps
+- Elements marked with `data-tour` attributes across pages
 
 ## Auth Flow
 

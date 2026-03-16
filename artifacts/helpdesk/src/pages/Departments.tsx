@@ -15,7 +15,7 @@ export default function Departments() {
           <h2 className="text-2xl font-black text-slate-800 dark:text-white">الأقسام</h2>
           <p className="text-slate-500 text-sm mt-1 font-medium">تنظيم فرق العمل وتحديد الصلاحيات</p>
         </div>
-        <button className="bg-primary text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all">
+        <button data-tour="create-department" className="bg-primary text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" />
           إضافة قسم
         </button>

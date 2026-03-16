@@ -15,5 +15,7 @@ export const settings = pgTable("settings", {
   session_timeout_supervisor: integer("session_timeout_supervisor").default(240),
   wa_phone_number_id: text("wa_phone_number_id"),
   wa_verify_token: text("wa_verify_token"),
+  wa_access_token: text("wa_access_token"),
+  wa_test_phone: text("wa_test_phone"),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

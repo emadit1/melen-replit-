@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { TourProvider } from "@/context/TourContext";
+import { TourGuide } from "@/components/TourGuide";
 import { Layout } from "@/components/Layout";
 
 import NotFound from "@/pages/not-found";
@@ -97,10 +99,13 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <Router />
-          </WouterRouter>
-          <Toaster />
+          <TourProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <Router />
+              <TourGuide />
+            </WouterRouter>
+            <Toaster />
+          </TourProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
