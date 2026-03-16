@@ -184,7 +184,7 @@ async function createTicketFromEmail(companyId: number, email: ParsedEmail) {
   const existingRows = existingResult.rows || [];
 
   if (existingRows.length > 0) {
-    const ticketId = (existingRows[0] as any).id;
+    const ticketId = (existingRows[0] as { id: number }).id;
     await db.insert(notes).values({
       company_id: companyId,
       ticket_id: ticketId,
@@ -199,7 +199,7 @@ async function createTicketFromEmail(companyId: number, email: ParsedEmail) {
   const maxResult = await db.execute(sql`
     SELECT COALESCE(MAX(ticket_number), 0) as max FROM tickets WHERE company_id = ${companyId}
   `);
-  const ticketNumber = ((maxResult.rows[0] as any)?.max || 0) + 1;
+  const ticketNumber = ((maxResult.rows[0] as { max: number })?.max || 0) + 1;
 
   const [row] = await db.select().from(settings).where(eq(settings.company_id, companyId));
   const slaHours = row?.sla_default_hours || 24;
