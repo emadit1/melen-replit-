@@ -151,6 +151,10 @@ router.post("/portal/reply", async (req, res) => {
       WHERE id = ${ticket_id}
     `);
 
+    import("./webhook-route").then(m => m.dispatchWebhook(company.id, "message.received", {
+      ticket_id, source: "portal", author: phone, content,
+    })).catch(() => {});
+
     return res.status(201).json(note);
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
