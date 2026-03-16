@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { aiProviderConfigs, aiTaskConfigs } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { authMiddleware, requireRole } from "../middleware/auth";
-import { getAvailableModels, getCostTier, testProviderConnection, type AITaskType } from "../services/ai-router";
+import { getAvailableModels, getCostTier, testProviderConnection, encryptApiKey, type AITaskType } from "../services/ai-router";
 
 const router: IRouter = Router();
 
@@ -40,7 +40,7 @@ router.get("/ai/settings/providers", authMiddleware, requireRole("admin", "super
     });
 
     return res.json(providers);
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -51,14 +51,20 @@ router.patch("/ai/settings/providers/:provider", authMiddleware, requireRole("ad
     const provider = req.params.provider as string;
     const { api_key, is_enabled } = req.body;
 
+    if (provider === "gemini" && is_enabled === false) {
+      return res.status(400).json({ message: "لا يمكن تعطيل مزود Gemini لأنه مدمج مع النظام" });
+    }
+
     const [existing] = await db
       .select()
       .from(aiProviderConfigs)
       .where(and(eq(aiProviderConfigs.company_id, companyId), eq(aiProviderConfigs.provider, provider)));
 
+    const encryptedKey = api_key ? encryptApiKey(api_key) : undefined;
+
     if (existing) {
       const updateData: Record<string, unknown> = { updated_at: new Date() };
-      if (api_key !== undefined) updateData.api_key_encrypted = api_key;
+      if (encryptedKey !== undefined) updateData.api_key_encrypted = encryptedKey;
       if (is_enabled !== undefined) updateData.is_enabled = is_enabled;
 
       await db
@@ -69,13 +75,13 @@ router.patch("/ai/settings/providers/:provider", authMiddleware, requireRole("ad
       await db.insert(aiProviderConfigs).values({
         company_id: companyId,
         provider,
-        api_key_encrypted: api_key || null,
+        api_key_encrypted: encryptedKey || null,
         is_enabled: is_enabled ?? false,
       });
     }
 
     return res.json({ message: "تم حفظ إعدادات المزود" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -86,8 +92,8 @@ router.post("/ai/settings/providers/:provider/test", authMiddleware, requireRole
     const { api_key } = req.body;
     const result = await testProviderConnection(provider, api_key);
     return res.json(result);
-  } catch (e: any) {
-    return res.status(500).json({ success: false, message: e.message });
+  } catch (e: unknown) {
+    return res.status(500).json({ success: false, message: "حدث خطأ في اختبار الاتصال" });
   }
 });
 
@@ -112,7 +118,7 @@ router.get("/ai/settings/tasks", authMiddleware, requireRole("admin", "superviso
     });
 
     return res.json(tasks);
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -149,7 +155,7 @@ router.patch("/ai/settings/tasks/:taskType", authMiddleware, requireRole("admin"
     }
 
     return res.json({ message: "تم حفظ إعدادات المهمة", cost_tier: getCostTier(model ?? "gemini-2.5-flash") });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });

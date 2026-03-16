@@ -77,7 +77,7 @@ router.get("/ai/dashboard/stats", authMiddleware, requireRole("admin", "supervis
       by_model: byModel,
       recent_usage: recentUsage,
     });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });

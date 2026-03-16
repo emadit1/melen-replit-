@@ -20,7 +20,7 @@ router.get("/knowledge-base/articles", authMiddleware, async (req, res) => {
       created_at: a.created_at.toISOString(),
       updated_at: a.updated_at.toISOString(),
     })));
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -44,7 +44,7 @@ router.post("/knowledge-base/articles", authMiddleware, requireRole("admin", "su
       created_at: article.created_at.toISOString(),
       updated_at: article.updated_at.toISOString(),
     });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -74,7 +74,7 @@ router.patch("/knowledge-base/articles/:id", authMiddleware, requireRole("admin"
       created_at: updated.created_at.toISOString(),
       updated_at: updated.updated_at.toISOString(),
     });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -92,7 +92,7 @@ router.delete("/knowledge-base/articles/:id", authMiddleware, requireRole("admin
     if (!deleted) return res.status(404).json({ message: "المقال غير موجود" });
 
     return res.json({ message: "تم حذف المقال" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
@@ -111,7 +111,7 @@ router.get("/knowledge-base/files", authMiddleware, async (req, res) => {
       content_text: undefined,
       created_at: f.created_at.toISOString(),
     })));
-  } catch (e: any) {
+  } catch (e: unknown) {
     return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
   }
 });
