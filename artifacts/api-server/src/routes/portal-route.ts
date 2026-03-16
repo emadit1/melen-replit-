@@ -3,6 +3,24 @@ import { db } from "@workspace/db";
 import { tickets, notes, attachments, settings, companies } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 
+interface PortalTicketRow {
+  id: number;
+  ticket_number: number;
+  subject: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  order_number: string | null;
+  status: string;
+  priority: string;
+  channel: string | null;
+  category: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  sla_deadline: string | null;
+  department_name: string;
+}
+
 const router = Router();
 
 router.post("/portal/lookup", async (req, res) => {
@@ -66,7 +84,7 @@ router.post("/portal/lookup", async (req, res) => {
       return res.status(404).json({ message: msg });
     }
 
-    const ticket = result.rows[0] as any;
+    const ticket = result.rows[0] as PortalTicketRow;
 
     const notesResult = await db.execute(sql`
       SELECT id, author_name, content, type, created_at FROM notes
@@ -122,7 +140,7 @@ router.post("/portal/reply", async (req, res) => {
     const [note] = await db.insert(notes).values({
       company_id: company.id,
       ticket_id: ticket_id,
-      author_name: (verifyResult.rows[0] as any).customer_phone || "الزبون",
+      author_name: (verifyResult.rows[0] as { customer_phone: string }).customer_phone || "الزبون",
       content: content,
       type: "public",
     }).returning();

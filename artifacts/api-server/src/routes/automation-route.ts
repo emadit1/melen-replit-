@@ -5,6 +5,40 @@ import { eq, and, sql, lt, isNull, isNotNull, ne, desc, asc } from "drizzle-orm"
 import { authMiddleware, requireRole } from "../middleware/auth";
 import { getElapsedBusinessHours, type BusinessHoursConfig } from "../utils/business-hours";
 
+interface TicketRow {
+  id: number;
+  ticket_number: number;
+  assigned_to: number | null;
+  department_id: number | null;
+  sla_deadline: string | null;
+  created_at: string;
+  customer_phone: string | null;
+  hours_left?: number;
+  total_hours?: number;
+}
+
+interface UserRow {
+  id: number;
+}
+
+interface RuleConditions {
+  hours_idle?: number;
+  days_idle?: number;
+  hours_no_response?: number;
+  priority?: string;
+  warning_percent?: number;
+}
+
+interface RuleActions {
+  message?: string;
+  add_note?: string;
+}
+
+interface RuleResult {
+  rule: string;
+  affected: number;
+}
+
 const router = Router();
 
 router.get("/automation/rules", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
@@ -184,12 +218,12 @@ export async function runAutomationRules(companyId: number) {
     days: companySettings.business_days ? JSON.parse(companySettings.business_days) : [0, 1, 2, 3, 4],
   } : null;
 
-  const results: any[] = [];
+  const results: RuleResult[] = [];
 
   for (const rule of rules) {
     try {
-      const actions = rule.actions as any;
-      const conditions = rule.conditions as any;
+      const actions = rule.actions as RuleActions;
+      const conditions = rule.conditions as RuleConditions;
 
       if (rule.trigger_type === "ticket_idle") {
         const hoursIdle = conditions.hours_idle || 4;
@@ -203,7 +237,7 @@ export async function runAutomationRules(companyId: number) {
             AND t.assigned_to IS NOT NULL
         `);
 
-        for (const t of idleTickets.rows as any[]) {
+        for (const t of idleTickets.rows as TicketRow[]) {
           await db.insert(notifications).values({
             company_id: companyId,
             user_id: t.assigned_to,
@@ -213,7 +247,7 @@ export async function runAutomationRules(companyId: number) {
             ticket_id: t.id,
           });
         }
-        results.push({ rule: rule.name, affected: (idleTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (idleTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "ticket_no_customer_reply") {
@@ -227,7 +261,7 @@ export async function runAutomationRules(companyId: number) {
             AND t.updated_at < ${cutoff}
         `);
 
-        for (const t of staleTickets.rows as any[]) {
+        for (const t of staleTickets.rows as TicketRow[]) {
           await db.execute(sql`
             UPDATE tickets SET status = 'closed', closed_at = NOW(), updated_at = NOW()
             WHERE id = ${t.id}
@@ -242,7 +276,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (staleTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (staleTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "escalation") {
@@ -261,7 +295,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of urgentTickets.rows as any[]) {
+        for (const t of urgentTickets.rows as TicketRow[]) {
           const supervisors = await db.execute(sql`
             SELECT id FROM users
             WHERE company_id = ${companyId}
@@ -270,7 +304,7 @@ export async function runAutomationRules(companyId: number) {
               AND is_active = true
           `);
 
-          for (const sup of supervisors.rows as any[]) {
+          for (const sup of supervisors.rows as UserRow[]) {
             await db.insert(notifications).values({
               company_id: companyId,
               user_id: sup.id,
@@ -281,7 +315,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (urgentTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (urgentTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "sla_warning") {
@@ -297,7 +331,7 @@ export async function runAutomationRules(companyId: number) {
             AND t.sla_deadline > NOW()
         `);
 
-        for (const t of slaTickets.rows as any[]) {
+        for (const t of slaTickets.rows as TicketRow[]) {
           let percentUsed: number;
 
           if (businessHoursConfig) {
@@ -328,7 +362,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (slaTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (slaTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "round_robin") {
@@ -348,9 +382,9 @@ export async function runAutomationRules(companyId: number) {
           ORDER BY id
         `);
 
-        const agents = activeAgents.rows as any[];
+        const agents = activeAgents.rows as UserRow[];
         if (agents.length > 0) {
-          const ticketRows = unassigned.rows as any[];
+          const ticketRows = unassigned.rows as TicketRow[];
           for (let i = 0; i < ticketRows.length; i++) {
             const agent = agents[i % agents.length];
             await db.execute(sql`
@@ -377,7 +411,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of recentTickets.rows as any[]) {
+        for (const t of recentTickets.rows as TicketRow[]) {
           const welcomeMsg = actions.message || "مرحباً بك! فريقنا سيساعدك في أقرب وقت.";
           await db.insert(notes).values({
             company_id: companyId,
@@ -387,7 +421,7 @@ export async function runAutomationRules(companyId: number) {
             type: "public",
           });
         }
-        results.push({ rule: rule.name, affected: (recentTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (recentTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "customer_reply_after_close") {
@@ -403,7 +437,7 @@ export async function runAutomationRules(companyId: number) {
             )
         `);
 
-        for (const t of reopenedTickets.rows as any[]) {
+        for (const t of reopenedTickets.rows as TicketRow[]) {
           await db.execute(sql`
             UPDATE tickets SET status = 'open', closed_at = NULL, updated_at = NOW()
             WHERE id = ${t.id}
@@ -416,7 +450,7 @@ export async function runAutomationRules(companyId: number) {
             type: "internal",
           });
         }
-        results.push({ rule: rule.name, affected: (reopenedTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (reopenedTickets.rows as TicketRow[]).length });
       }
 
       if (rule.trigger_type === "sla_breached") {
@@ -428,14 +462,14 @@ export async function runAutomationRules(companyId: number) {
             AND t.sla_deadline < NOW()
         `);
 
-        for (const t of breachedTickets.rows as any[]) {
+        for (const t of breachedTickets.rows as TicketRow[]) {
           const supervisors = await db.execute(sql`
             SELECT id FROM users
             WHERE company_id = ${companyId}
               AND role IN ('supervisor', 'admin')
               AND is_active = true
           `);
-          for (const sup of supervisors.rows as any[]) {
+          for (const sup of supervisors.rows as UserRow[]) {
             await db.insert(notifications).values({
               company_id: companyId,
               user_id: sup.id,
@@ -446,7 +480,7 @@ export async function runAutomationRules(companyId: number) {
             });
           }
         }
-        results.push({ rule: rule.name, affected: (breachedTickets.rows as any[]).length });
+        results.push({ rule: rule.name, affected: (breachedTickets.rows as TicketRow[]).length });
       }
 
     } catch (err: any) {
