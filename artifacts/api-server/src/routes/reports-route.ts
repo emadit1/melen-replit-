@@ -360,10 +360,16 @@ router.get("/reports/comparison", authMiddleware, async (req, res) => {
   }
 });
 
-router.get("/reports/agents", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+router.get("/reports/agents", authMiddleware, async (req, res) => {
   try {
     const { companyId, dateFrom, dateTo } = parseDateRange(req);
     const scope = getScopeFilter(req);
+
+    const agentScopeClause = scope.role === "supervisor" && scope.deptId
+      ? sql.raw(` AND u.department_id = ${scope.deptId}`)
+      : scope.role === "agent" && scope.userId
+        ? sql.raw(` AND u.id = ${scope.userId}`)
+        : sql.raw("");
 
     const result = await db.execute(sql`
       SELECT
@@ -390,7 +396,7 @@ router.get("/reports/agents", authMiddleware, requireRole("admin", "supervisor")
         ORDER BY n.created_at ASC LIMIT 1
       ) first_note ON true
       WHERE u.company_id = ${companyId} AND u.role IN ('agent', 'supervisor', 'admin')
-        ${sql.raw(scope.role === "supervisor" && scope.deptId ? ` AND u.department_id = ${scope.deptId}` : "")}
+        ${agentScopeClause}
       GROUP BY u.id, u.full_name, u.role, d.name
       ORDER BY total_tickets DESC
     `);
@@ -839,6 +845,23 @@ router.patch("/reports/scheduled/:id", authMiddleware, requireRole("admin", "sup
     if (!existing) return res.status(404).json({ message: "جدول غير موجود" });
     if (scope.role !== "admin" && existing.created_by !== scope.userId) {
       return res.status(403).json({ message: "ليس لديك صلاحية تعديل هذا الجدول" });
+    }
+
+    if (req.body.recipients !== undefined && Array.isArray(req.body.recipients)) {
+      for (const r of req.body.recipients) {
+        if (!r.email || !r.email.includes("@")) {
+          return res.status(400).json({ message: "بريد إلكتروني غير صالح في قائمة المستلمين" });
+        }
+      }
+      const emails: string[] = req.body.recipients.map((r: any) => r.email);
+      const validUsers = await db.execute(sql`
+        SELECT email FROM users WHERE company_id = ${companyId} AND email = ANY(${sql.raw(`ARRAY[${emails.map(e => `'${e.replace(/'/g, "''")}'`).join(",")}]`)}) AND is_active = true
+      `);
+      const validEmails = new Set((validUsers.rows as any[]).map((r: any) => r.email));
+      const invalid = emails.filter((e: string) => !validEmails.has(e));
+      if (invalid.length > 0) {
+        return res.status(400).json({ message: `مستلمون غير مسجلين في النظام: ${invalid.join(", ")}` });
+      }
     }
 
     const updates: any = { updated_at: new Date() };

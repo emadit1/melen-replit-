@@ -95,10 +95,11 @@ async function generateReportData(companyId: number, reportType: string, filters
   }
 
   if (reportType === "agents") {
-    if (scope.role === "agent") return [];
     const deptClause = scope.role === "supervisor" && scope.department_id
       ? sql.raw(` AND u.department_id = ${scope.department_id}`)
-      : sql.raw("");
+      : scope.role === "agent"
+        ? sql.raw(` AND u.id = ${scope.user_id}`)
+        : sql.raw("");
     const result = await db.execute(sql`
       SELECT
         u.full_name, COALESCE(d.name, '') as department,
@@ -112,6 +113,51 @@ async function generateReportData(companyId: number, reportType: string, filters
         ${deptClause}
       GROUP BY u.full_name, d.name
       ORDER BY total_tickets DESC
+    `);
+    return result.rows as any[];
+  }
+
+  if (reportType === "departments") {
+    if (scope.role === "agent") return [];
+    const deptFilter = scope.role === "supervisor" && scope.department_id
+      ? sql.raw(` AND d.id = ${scope.department_id}`)
+      : sql.raw("");
+    const result = await db.execute(sql`
+      SELECT
+        d.name as department_name,
+        COUNT(t.id)::int as total_tickets,
+        COUNT(CASE WHEN t.status IN ('closed','resolved') THEN 1 END)::int as resolved,
+        COUNT(CASE WHEN t.status = 'open' THEN 1 END)::int as open_tickets
+      FROM departments d
+      LEFT JOIN tickets t ON t.department_id = d.id AND t.company_id = ${companyId}
+        AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+      WHERE d.company_id = ${companyId}
+        ${deptFilter}
+      GROUP BY d.name
+      ORDER BY total_tickets DESC
+    `);
+    return result.rows as any[];
+  }
+
+  if (reportType === "sla") {
+    if (scope.role === "agent") return [];
+    const deptFilter = scope.role === "supervisor" && scope.department_id
+      ? sql.raw(` AND t.department_id = ${scope.department_id}`)
+      : sql.raw("");
+    const result = await db.execute(sql`
+      SELECT
+        COALESCE(d.name, 'غير محدد') as department_name,
+        COUNT(t.id)::int as total,
+        COUNT(CASE WHEN t.closed_at <= t.sla_deadline THEN 1 END)::int as met,
+        COUNT(CASE WHEN t.closed_at > t.sla_deadline OR (t.sla_deadline < NOW() AND t.closed_at IS NULL) THEN 1 END)::int as breached
+      FROM tickets t
+      LEFT JOIN departments d ON t.department_id = d.id
+      WHERE t.company_id = ${companyId}
+        AND t.sla_deadline IS NOT NULL
+        AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+        ${deptFilter}
+      GROUP BY d.name
+      ORDER BY total DESC
     `);
     return result.rows as any[];
   }
