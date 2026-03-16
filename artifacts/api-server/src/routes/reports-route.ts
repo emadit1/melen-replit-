@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { tickets, users, departments, notes, dashboardConfigs } from "@workspace/db";
-import { eq, and, sql, count, gte, lte, desc } from "drizzle-orm";
+import { tickets, users, departments, notes, dashboardConfigs, scheduledReports, ticketRatings } from "@workspace/db";
+import { eq, and, sql, count, gte, lte, desc, asc } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import * as XLSX from "xlsx";
+import PDFDocument from "pdfkit";
 
 const router: IRouter = Router();
 
@@ -58,6 +59,10 @@ function sendExport(res: any, rows: any[], filename: string, format: string) {
     return res.send(Buffer.from(buf));
   }
 
+  if (format === "pdf") {
+    return sendPdfExport(res, rows, filename);
+  }
+
   const headers = Object.keys(rows[0]);
   const csvLines = [
     "\uFEFF" + headers.join(","),
@@ -72,6 +77,58 @@ function sendExport(res: any, rows: any[], filename: string, format: string) {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${filename}.csv"`);
   return res.send(csvLines.join("\n"));
+}
+
+function sendPdfExport(res: any, rows: any[], filename: string) {
+  const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 30 });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}.pdf"`);
+  doc.pipe(res);
+
+  doc.fontSize(16).text("Melen HelpDesk Report", { align: "center" });
+  doc.moveDown(0.5);
+  doc.fontSize(10).text(`Generated: ${new Date().toISOString().split("T")[0]}`, { align: "center" });
+  doc.moveDown(1);
+
+  if (rows.length === 0) {
+    doc.fontSize(12).text("No data available");
+    doc.end();
+    return;
+  }
+
+  const headers = Object.keys(rows[0]);
+  const colWidth = Math.min(120, (doc.page.width - 60) / headers.length);
+  const fontSize = 7;
+
+  doc.fontSize(fontSize).font("Helvetica-Bold");
+  let x = 30;
+  for (const h of headers) {
+    doc.text(h, x, doc.y, { width: colWidth, continued: false });
+    x += colWidth;
+  }
+  doc.moveDown(0.3);
+
+  doc.font("Helvetica").fontSize(fontSize);
+  for (const row of rows.slice(0, 500)) {
+    x = 30;
+    const y = doc.y;
+    if (y > doc.page.height - 50) {
+      doc.addPage();
+    }
+    for (const h of headers) {
+      const val = row[h] == null ? "" : String(row[h]).substring(0, 50);
+      doc.text(val, x, doc.y, { width: colWidth, continued: false });
+      x += colWidth;
+    }
+    doc.moveDown(0.1);
+  }
+
+  if (rows.length > 500) {
+    doc.moveDown(1);
+    doc.text(`... and ${rows.length - 500} more rows`);
+  }
+
+  doc.end();
 }
 
 function dateFilter(companyId: number, dateFrom: Date, dateTo: Date) {
@@ -148,6 +205,18 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
     const slaRate = row.sla_total > 0 ? Math.round((row.sla_met / row.sla_total) * 100) : 100;
     const reopenRate = row.ever_closed > 0 ? Math.round((row.reopened / row.ever_closed) * 100) : 0;
 
+    const csatResult = await db.execute(sql`
+      SELECT
+        COALESCE(ROUND(AVG(r.rating)::numeric, 1), 0) as avg_rating,
+        COUNT(r.id)::int as total_ratings
+      FROM ticket_ratings r
+      JOIN tickets t ON r.ticket_id = t.id
+      WHERE r.company_id = ${companyId}
+        AND r.created_at >= ${dateFrom} AND r.created_at <= ${dateTo}
+    `);
+    const csatRow = (csatResult.rows as any[])[0] || {};
+    const csatScore = Number(csatRow.avg_rating) || 0;
+
     return res.json({
       total_tickets: row.total || 0,
       avg_frt_minutes: Math.round((row.avg_frt_minutes || 0) * 10) / 10,
@@ -159,7 +228,8 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
       backlog_count: row.backlog_count || 0,
       reopen_rate: reopenRate,
       reopened_count: row.reopened || 0,
-      csat_score: 0,
+      csat_score: csatScore,
+      csat_total_ratings: Number(csatRow.total_ratings) || 0,
       date_from: dateFrom.toISOString(),
       date_to: dateTo.toISOString(),
     });
@@ -631,7 +701,205 @@ router.get("/reports/export", authMiddleware, requireRole("admin", "supervisor")
       return sendExport(res, rows, "agents_report", format);
     }
 
+    if (type === "departments") {
+      const result = await db.execute(sql`
+        SELECT
+          COALESCE(d.name, 'بدون قسم') as "القسم",
+          COUNT(t.id)::int as "إجمالي التذاكر",
+          COUNT(CASE WHEN t.status IN ('closed','resolved') THEN 1 END)::int as "المحلولة",
+          COUNT(CASE WHEN t.status NOT IN ('closed','resolved') THEN 1 END)::int as "مفتوحة",
+          COALESCE(ROUND(AVG(CASE WHEN t.closed_at IS NOT NULL THEN EXTRACT(EPOCH FROM (t.closed_at - t.created_at)) / 3600 END)::numeric, 1), 0) as "متوسط وقت الحل (ساعة)",
+          COUNT(CASE WHEN t.sla_deadline IS NOT NULL AND t.closed_at IS NOT NULL AND t.closed_at <= t.sla_deadline THEN 1 END)::int as "SLA ملتزمة",
+          COUNT(CASE WHEN t.sla_deadline IS NOT NULL THEN 1 END)::int as "إجمالي SLA"
+        FROM departments d
+        LEFT JOIN tickets t ON t.department_id = d.id AND t.company_id = ${companyId}
+          AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+        WHERE d.company_id = ${companyId}
+          ${sql.raw(scope.role === "supervisor" && scope.deptId ? ` AND d.id = ${scope.deptId}` : "")}
+        GROUP BY d.name
+        ORDER BY "إجمالي التذاكر" DESC
+      `);
+      const rows = result.rows as any[];
+      if (rows.length === 0) return res.status(200).json({ message: "لا توجد بيانات" });
+      return sendExport(res, rows, "departments_report", format);
+    }
+
+    if (type === "sla") {
+      const result = await db.execute(sql`
+        SELECT
+          COALESCE(d.name, 'بدون قسم') as "القسم",
+          u.full_name as "الموظف",
+          t.ticket_number as "رقم التذكرة",
+          t.subject as "الموضوع",
+          t.sla_deadline as "موعد SLA",
+          t.closed_at as "تاريخ الإغلاق",
+          CASE
+            WHEN t.closed_at IS NOT NULL AND t.closed_at <= t.sla_deadline THEN 'ملتزم'
+            WHEN t.closed_at IS NOT NULL AND t.closed_at > t.sla_deadline THEN 'متجاوز'
+            WHEN t.sla_deadline < NOW() THEN 'متجاوز'
+            ELSE 'جاري'
+          END as "حالة SLA"
+        FROM tickets t
+        LEFT JOIN departments d ON t.department_id = d.id
+        LEFT JOIN users u ON t.assigned_to = u.id
+        WHERE t.company_id = ${companyId}
+          AND t.sla_deadline IS NOT NULL
+          AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+          ${scopeClause}
+        ORDER BY t.sla_deadline DESC
+      `);
+      const rows = result.rows as any[];
+      if (rows.length === 0) return res.status(200).json({ message: "لا توجد بيانات" });
+      return sendExport(res, rows, "sla_report", format);
+    }
+
     return res.status(400).json({ message: "نوع التقرير غير صالح" });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/reports/scheduled", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const scope = getScopeFilter(req);
+    const where = scope.role === "admin"
+      ? eq(scheduledReports.company_id, companyId)
+      : and(eq(scheduledReports.company_id, companyId), eq(scheduledReports.created_by, scope.userId));
+
+    const result = await db.select().from(scheduledReports).where(where).orderBy(desc(scheduledReports.created_at));
+    return res.json({ schedules: result });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/reports/scheduled", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const userId = req.user!.id;
+    const { name, report_type, format, schedule, recipients, filters } = req.body;
+
+    if (!name || !report_type || !schedule) {
+      return res.status(400).json({ message: "الاسم ونوع التقرير والجدول مطلوبة" });
+    }
+
+    const validSchedules = ["daily", "weekly", "monthly"];
+    if (!validSchedules.includes(schedule)) {
+      return res.status(400).json({ message: "جدول غير صالح. الخيارات: daily, weekly, monthly" });
+    }
+
+    if (recipients && Array.isArray(recipients)) {
+      for (const r of recipients) {
+        if (!r.email || !r.email.includes("@")) {
+          return res.status(400).json({ message: "بريد إلكتروني غير صالح في قائمة المستلمين" });
+        }
+      }
+    }
+
+    const [created] = await db.insert(scheduledReports).values({
+      company_id: companyId,
+      created_by: userId,
+      name,
+      report_type: report_type || "tickets",
+      format: format || "csv",
+      schedule,
+      recipients: recipients || [],
+      filters: filters || {},
+      enabled: true,
+    }).returning();
+
+    return res.status(201).json(created);
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.patch("/reports/scheduled/:id", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const id = parseInt(req.params.id as string);
+    const scope = getScopeFilter(req);
+
+    const [existing] = await db.select().from(scheduledReports).where(
+      and(eq(scheduledReports.id, id), eq(scheduledReports.company_id, companyId))
+    );
+
+    if (!existing) return res.status(404).json({ message: "جدول غير موجود" });
+    if (scope.role !== "admin" && existing.created_by !== scope.userId) {
+      return res.status(403).json({ message: "ليس لديك صلاحية تعديل هذا الجدول" });
+    }
+
+    const updates: any = { updated_at: new Date() };
+    if (req.body.name !== undefined) updates.name = req.body.name;
+    if (req.body.enabled !== undefined) updates.enabled = req.body.enabled;
+    if (req.body.schedule !== undefined) updates.schedule = req.body.schedule;
+    if (req.body.recipients !== undefined) updates.recipients = req.body.recipients;
+    if (req.body.format !== undefined) updates.format = req.body.format;
+    if (req.body.filters !== undefined) updates.filters = req.body.filters;
+
+    const [updated] = await db.update(scheduledReports)
+      .set(updates)
+      .where(eq(scheduledReports.id, id))
+      .returning();
+
+    return res.json(updated);
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.delete("/reports/scheduled/:id", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const id = parseInt(req.params.id as string);
+    const scope = getScopeFilter(req);
+
+    const [existing] = await db.select().from(scheduledReports).where(
+      and(eq(scheduledReports.id, id), eq(scheduledReports.company_id, companyId))
+    );
+
+    if (!existing) return res.status(404).json({ message: "جدول غير موجود" });
+    if (scope.role !== "admin" && existing.created_by !== scope.userId) {
+      return res.status(403).json({ message: "ليس لديك صلاحية حذف هذا الجدول" });
+    }
+
+    await db.delete(scheduledReports).where(eq(scheduledReports.id, id));
+    return res.json({ message: "تم حذف الجدول بنجاح" });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/reports/rate-ticket", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const { ticket_id, rating, comment } = req.body;
+
+    if (!ticket_id || !rating || rating < 1 || rating > 5) {
+      return res.status(400).json({ message: "معرف التذكرة والتقييم (1-5) مطلوبان" });
+    }
+
+    const [ticket] = await db.select().from(tickets).where(
+      and(eq(tickets.id, ticket_id), eq(tickets.company_id, companyId))
+    );
+    if (!ticket) return res.status(404).json({ message: "تذكرة غير موجودة" });
+
+    const [existing] = await db.select().from(ticketRatings).where(
+      and(eq(ticketRatings.ticket_id, ticket_id), eq(ticketRatings.company_id, companyId))
+    );
+    if (existing) return res.status(409).json({ message: "تم تقييم هذه التذكرة مسبقاً" });
+
+    const [created] = await db.insert(ticketRatings).values({
+      company_id: companyId,
+      ticket_id,
+      rating,
+      comment: comment || null,
+      rated_by_name: req.user!.full_name || null,
+      rated_by_email: null,
+    }).returning();
+
+    return res.status(201).json(created);
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
   }

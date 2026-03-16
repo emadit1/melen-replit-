@@ -65,7 +65,9 @@ artifacts-monorepo/
 16. knowledge_base_files - Uploaded files for knowledge base
 17. copilot_conversations - Copilot chat sessions
 18. copilot_messages - Copilot chat messages
-19. dashboard_configs - Per-user dashboard widget preferences
+19. dashboard_configs - Per-user dashboard widget preferences (visibility + order)
+20. scheduled_reports - Scheduled report delivery configs (schedule, recipients, format)
+21. ticket_ratings - Customer satisfaction ratings per ticket (1-5 scale)
 
 ## API Routes
 
@@ -76,7 +78,9 @@ All under `/api` prefix:
 - Departments: CRUD /departments
 - Users: CRUD /users
 - Dashboard: GET /dashboard/stats, GET /dashboard/config, PUT /dashboard/config
-- Reports: GET /reports/overview, /reports/heatmap, /reports/trends, /reports/comparison, /reports/agents, /reports/departments, /reports/ticket-reasons, /reports/sla, /reports/backlog, /reports/forecast, /reports/spike-check, /reports/export
+- Reports: GET /reports/overview, /reports/heatmap, /reports/trends, /reports/comparison, /reports/agents, /reports/departments, /reports/ticket-reasons, /reports/sla, /reports/backlog, /reports/forecast, /reports/spike-check, /reports/export (CSV/XLSX/PDF)
+- Scheduled Reports: GET/POST/PATCH/DELETE /reports/scheduled
+- Ticket Ratings: POST /reports/rate-ticket
 - Notifications: GET/PATCH /notifications
 - WhatsApp: POST /wa/send, POST /wa/webhook
 - Settings: GET/PATCH /settings

@@ -252,17 +252,24 @@ export default function Reports() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleExport("tickets", "csv")}
-                className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-sm"
+                className="bg-gradient-to-r from-primary to-[#FF7A52] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-xs"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-3.5 h-3.5" />
                 CSV
               </button>
               <button
                 onClick={() => handleExport("tickets", "xlsx")}
-                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all"
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all"
               >
-                <FileText className="w-4 h-4" />
+                <FileText className="w-3.5 h-3.5" />
                 Excel
+              </button>
+              <button
+                onClick={() => handleExport("tickets", "pdf")}
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                PDF
               </button>
             </div>
           )}
@@ -514,6 +521,14 @@ export default function Reports() {
 
         {activeTab === "departments" && (
           <motion.div key="departments" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
+            <div className="flex justify-end gap-2">
+              <button onClick={() => handleExport("departments", "csv")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                <Download className="w-3.5 h-3.5" /> CSV
+              </button>
+              <button onClick={() => handleExport("departments", "xlsx")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                <FileText className="w-3.5 h-3.5" /> Excel
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {(depts?.departments || []).map((d: any, i: number) => {
                 const rate = d.total_tickets > 0 ? Math.round((d.resolved / d.total_tickets) * 100) : 0;
@@ -586,6 +601,16 @@ export default function Reports() {
 
         {activeTab === "sla" && (
           <motion.div key="sla" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
+            {(userRole === "admin" || userRole === "supervisor") && (
+              <div className="flex justify-end gap-2">
+                <button onClick={() => handleExport("sla", "csv")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+                <button onClick={() => handleExport("sla", "xlsx")} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-xs shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+                  <FileText className="w-3.5 h-3.5" /> Excel
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card className="p-6" delay={0.05}>
                 <h3 className="text-base font-bold text-slate-800 dark:text-white mb-6">امتثال SLA حسب القسم</h3>
