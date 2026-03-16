@@ -68,6 +68,9 @@ artifacts-monorepo/
 19. dashboard_configs - Per-user dashboard widget preferences (visibility + order)
 20. scheduled_reports - Scheduled report delivery configs (schedule, recipients, format)
 21. ticket_ratings - Customer satisfaction ratings per ticket (1-5 scale)
+22. automation_rules - Automation rules (trigger_type, conditions, actions, enabled, priority)
+23. webhook_configs - Webhook endpoints (url, secret, events, enabled, failure_count)
+24. api_keys - API keys for external access (key_hash, key_prefix, permissions)
 
 ## API Routes
 
@@ -93,6 +96,11 @@ All under `/api` prefix:
 - Knowledge Base: GET/POST/PATCH/DELETE /knowledge-base/articles, GET /knowledge-base/files
 - Copilot: GET/POST /copilot/conversations, GET/POST /copilot/conversations/:id/messages (SSE streaming)
 - AI Dashboard: GET /ai/dashboard/stats
+- Automation: GET/POST/PATCH/DELETE /automation/rules, GET /automation/templates, POST /automation/run
+- Webhooks: GET/POST/PATCH/DELETE /webhooks
+- API Keys: GET/POST/DELETE /api-keys
+- Portal: POST /portal/lookup, POST /portal/reply, GET /portal/branding/:slug
+- Widget: POST /widget/init, POST /widget/message, GET /widget/messages/:ticketId, GET /widget/config/:slug, GET /widget/embed.js
 
 ## Frontend Pages
 
@@ -109,6 +117,9 @@ All under `/api` prefix:
 - /knowledge-base - Knowledge base article management
 - /copilot - Sanad AI copilot chat interface
 - /ai-dashboard - AI usage tracking dashboard
+- /automation - Automation rules management (templates, create/toggle/delete rules, manual run)
+- /integrations - Webhooks, API keys, portal info, widget embed code (4 tabs)
+- /portal - Customer portal (public, no auth, bilingual AR/EN, ticket lookup by number+phone)
 
 ## AI Copilot "سند" (Sanad)
 
@@ -231,3 +242,18 @@ Gemini AI integration via Replit AI Integrations proxy. Uses AI_INTEGRATIONS_GEM
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts. Run via `pnpm --filter @workspace/scripts run <script>`.
+
+## Automation Engine
+
+- **Cron scheduler**: Runs every 15 minutes via `automation-scheduler.ts`
+- **Trigger types**: ticket_created, ticket_updated, ticket_idle, ticket_no_customer_reply, sla_warning, sla_breached, customer_reply_after_close, new_customer, round_robin, escalation
+- **7 built-in templates**: round_robin, auto_close, auto_reopen, welcome_message, escalation, sla_warning, idle_reminder
+- **Manual trigger**: POST /automation/run executes all enabled rules immediately
+- **Webhook dispatch**: HMAC-SHA256 signed payloads on ticket events (ticket.created/updated/closed/assigned, note.created, message.received/sent)
+- **API keys**: SHA-256 hashed, `mk_` prefix, raw key shown once on creation
+
+## Customer Portal & Chat Widget
+
+- **Portal**: Public page at /portal, no auth required, bilingual AR/EN, customer looks up ticket by number+phone
+- **Widget**: Embeddable JS script via GET /widget/embed.js, creates chat-channel tickets, polling-based message refresh every 5s
+- **Widget embed**: `<script src="{baseUrl}/api/widget/embed.js" data-company="melen"></script>`

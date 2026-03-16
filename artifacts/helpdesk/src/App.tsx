@@ -21,6 +21,9 @@ import AISettings from "@/pages/AISettings";
 import KnowledgeBase from "@/pages/KnowledgeBase";
 import Copilot from "@/pages/Copilot";
 import AIDashboard from "@/pages/AIDashboard";
+import Automation from "@/pages/Automation";
+import Integrations from "@/pages/Integrations";
+import Portal from "@/pages/Portal";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -88,6 +91,13 @@ function Router() {
       <Route path="/ai-dashboard">
         {() => <ProtectedRoute component={AIDashboard} />}
       </Route>
+      <Route path="/automation">
+        {() => <ProtectedRoute component={Automation} />}
+      </Route>
+      <Route path="/integrations">
+        {() => <ProtectedRoute component={Integrations} />}
+      </Route>
+      <Route path="/portal" component={Portal} />
       
       <Route component={NotFound} />
     </Switch>

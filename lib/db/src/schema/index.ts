@@ -15,3 +15,5 @@ export * from "./copilot";
 export * from "./dashboard-configs";
 export * from "./scheduled-reports";
 export * from "./ticket-ratings";
+export * from "./automation-rules";
+export * from "./webhook-configs";

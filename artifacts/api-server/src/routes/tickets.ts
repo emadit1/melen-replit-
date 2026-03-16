@@ -234,6 +234,11 @@ router.post("/tickets", authMiddleware, async (req, res) => {
 
     autoProcessTicket(companyId, ticket.id, body.subject, body.description || null, body.customer_name, req.user!.id);
 
+    import("./webhook-route").then(m => m.dispatchWebhook(companyId, "ticket.created", {
+      ticket_id: ticket.id, ticket_number: ticketNumber, subject: body.subject,
+      customer_name: body.customer_name, status: body.status || "open", priority: body.priority,
+    })).catch(() => {});
+
     return res.status(201).json({
       ...ticket,
       tags: ticket.tags ? JSON.parse(ticket.tags) : null,

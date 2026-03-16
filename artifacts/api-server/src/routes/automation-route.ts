@@ -1,0 +1,317 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { automationRules, tickets, users, notifications, notes } from "@workspace/db";
+import { eq, and, sql, lt, isNull, isNotNull, ne, desc, asc } from "drizzle-orm";
+import { authMiddleware, requireRole } from "../middleware/auth";
+
+const router = Router();
+
+router.get("/automation/rules", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const rules = await db.select().from(automationRules)
+      .where(eq(automationRules.company_id, companyId))
+      .orderBy(asc(automationRules.priority));
+    return res.json({ rules });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/automation/rules", authMiddleware, requireRole("admin"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const { name, description, trigger_type, conditions, actions, enabled, priority } = req.body;
+
+    if (!name || !trigger_type) {
+      return res.status(400).json({ message: "الاسم ونوع المحفز مطلوبان" });
+    }
+
+    const validTriggers = [
+      "ticket_created", "ticket_updated", "ticket_idle", "ticket_no_customer_reply",
+      "sla_warning", "sla_breached", "customer_reply_after_close", "new_customer",
+      "round_robin", "escalation"
+    ];
+    if (!validTriggers.includes(trigger_type)) {
+      return res.status(400).json({ message: `نوع المحفز غير صالح. الخيارات: ${validTriggers.join(", ")}` });
+    }
+
+    const [created] = await db.insert(automationRules).values({
+      company_id: companyId,
+      name,
+      description: description || null,
+      trigger_type,
+      conditions: conditions || {},
+      actions: actions || {},
+      enabled: enabled !== false,
+      priority: priority || 0,
+      created_by: req.user!.id,
+    }).returning();
+
+    return res.status(201).json(created);
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.patch("/automation/rules/:id", authMiddleware, requireRole("admin"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const id = parseInt(req.params.id);
+
+    const [existing] = await db.select().from(automationRules)
+      .where(and(eq(automationRules.id, id), eq(automationRules.company_id, companyId)));
+
+    if (!existing) return res.status(404).json({ message: "القاعدة غير موجودة" });
+
+    const updates: any = { updated_at: new Date() };
+    if (req.body.name !== undefined) updates.name = req.body.name;
+    if (req.body.description !== undefined) updates.description = req.body.description;
+    if (req.body.trigger_type !== undefined) updates.trigger_type = req.body.trigger_type;
+    if (req.body.conditions !== undefined) updates.conditions = req.body.conditions;
+    if (req.body.actions !== undefined) updates.actions = req.body.actions;
+    if (req.body.enabled !== undefined) updates.enabled = req.body.enabled;
+    if (req.body.priority !== undefined) updates.priority = req.body.priority;
+
+    const [updated] = await db.update(automationRules).set(updates)
+      .where(eq(automationRules.id, id)).returning();
+
+    return res.json(updated);
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.delete("/automation/rules/:id", authMiddleware, requireRole("admin"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const id = parseInt(req.params.id);
+
+    const [existing] = await db.select().from(automationRules)
+      .where(and(eq(automationRules.id, id), eq(automationRules.company_id, companyId)));
+
+    if (!existing) return res.status(404).json({ message: "القاعدة غير موجودة" });
+
+    await db.delete(automationRules).where(eq(automationRules.id, id));
+    return res.json({ message: "تم حذف القاعدة" });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/automation/templates", authMiddleware, requireRole("admin", "supervisor"), async (_req, res) => {
+  const templates = [
+    {
+      id: "round_robin",
+      name: "توزيع تلقائي (Round Robin)",
+      description: "توزيع التذاكر الجديدة بالتساوي على الوكلاء المتاحين",
+      trigger_type: "round_robin",
+      conditions: {},
+      actions: { type: "assign_round_robin" },
+    },
+    {
+      id: "auto_close",
+      name: "إغلاق تلقائي",
+      description: "إغلاق التذاكر إذا لم يرد الزبون خلال عدد أيام محدد",
+      trigger_type: "ticket_no_customer_reply",
+      conditions: { days_idle: 7 },
+      actions: { type: "close_ticket", add_note: "تم الإغلاق تلقائياً لعدم رد الزبون" },
+    },
+    {
+      id: "auto_reopen",
+      name: "إعادة فتح تلقائي",
+      description: "إعادة فتح التذكرة إذا رد الزبون بعد الإغلاق",
+      trigger_type: "customer_reply_after_close",
+      conditions: {},
+      actions: { type: "reopen_ticket" },
+    },
+    {
+      id: "welcome_message",
+      name: "رسالة ترحيب",
+      description: "إرسال رسالة ترحيب تلقائية للزبون الجديد",
+      trigger_type: "new_customer",
+      conditions: {},
+      actions: { type: "send_welcome", message: "مرحباً بك! فريقنا سيساعدك في أقرب وقت." },
+    },
+    {
+      id: "idle_reminder",
+      name: "تذكير الوكيل",
+      description: "تنبيه الوكيل إذا لم يحدّث التذكرة خلال ساعات محددة",
+      trigger_type: "ticket_idle",
+      conditions: { hours_idle: 4 },
+      actions: { type: "notify_agent", message: "تذكرة بحاجة لمتابعتك" },
+    },
+    {
+      id: "escalation",
+      name: "تصعيد للمشرف",
+      description: "إشعار المشرف إذا لم يرد الوكيل على تذكرة عاجلة",
+      trigger_type: "escalation",
+      conditions: { priority: "urgent", hours_no_response: 2 },
+      actions: { type: "notify_supervisor", message: "تذكرة عاجلة بدون رد" },
+    },
+    {
+      id: "sla_warning",
+      name: "تحذير SLA",
+      description: "إشعار قبل انتهاء وقت SLA بنسبة محددة",
+      trigger_type: "sla_warning",
+      conditions: { warning_percent: 80 },
+      actions: { type: "notify_agent", message: "وقت SLA يقترب من الانتهاء" },
+    },
+  ];
+  return res.json({ templates });
+});
+
+router.post("/automation/run", authMiddleware, requireRole("admin"), async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const results = await runAutomationRules(companyId);
+    return res.json({ message: "تم تشغيل الأتمتة", results });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+export async function runAutomationRules(companyId: number) {
+  const rules = await db.select().from(automationRules)
+    .where(and(eq(automationRules.company_id, companyId), eq(automationRules.enabled, true)))
+    .orderBy(asc(automationRules.priority));
+
+  const results: any[] = [];
+
+  for (const rule of rules) {
+    try {
+      const actions = rule.actions as any;
+      const conditions = rule.conditions as any;
+
+      if (rule.trigger_type === "ticket_idle") {
+        const hoursIdle = conditions.hours_idle || 4;
+        const cutoff = new Date(Date.now() - hoursIdle * 60 * 60 * 1000);
+
+        const idleTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number, t.assigned_to FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.status NOT IN ('closed', 'resolved')
+            AND t.updated_at < ${cutoff}
+            AND t.assigned_to IS NOT NULL
+        `);
+
+        for (const t of idleTickets.rows as any[]) {
+          await db.insert(notifications).values({
+            company_id: companyId,
+            user_id: t.assigned_to,
+            type: "reminder",
+            title: "تذكير بتذكرة",
+            body: actions.message || `التذكرة #${t.ticket_number} بحاجة لمتابعتك`,
+            ticket_id: t.id,
+          });
+        }
+        results.push({ rule: rule.name, affected: (idleTickets.rows as any[]).length });
+      }
+
+      if (rule.trigger_type === "ticket_no_customer_reply") {
+        const daysIdle = conditions.days_idle || 7;
+        const cutoff = new Date(Date.now() - daysIdle * 24 * 60 * 60 * 1000);
+
+        const staleTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.status NOT IN ('closed', 'resolved')
+            AND t.updated_at < ${cutoff}
+        `);
+
+        for (const t of staleTickets.rows as any[]) {
+          await db.execute(sql`
+            UPDATE tickets SET status = 'closed', closed_at = NOW(), updated_at = NOW()
+            WHERE id = ${t.id}
+          `);
+          if (actions.add_note) {
+            await db.insert(notes).values({
+              company_id: companyId,
+              ticket_id: t.id,
+              author_name: "النظام",
+              content: actions.add_note,
+              type: "internal",
+            });
+          }
+        }
+        results.push({ rule: rule.name, affected: (staleTickets.rows as any[]).length });
+      }
+
+      if (rule.trigger_type === "escalation") {
+        const hoursNoResponse = conditions.hours_no_response || 2;
+        const priority = conditions.priority || "urgent";
+        const cutoff = new Date(Date.now() - hoursNoResponse * 60 * 60 * 1000);
+
+        const urgentTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number, t.department_id FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.priority = ${priority}
+            AND t.status NOT IN ('closed', 'resolved')
+            AND t.created_at < ${cutoff}
+            AND NOT EXISTS (
+              SELECT 1 FROM notes n WHERE n.ticket_id = t.id AND n.author_id IS NOT NULL
+            )
+        `);
+
+        for (const t of urgentTickets.rows as any[]) {
+          const supervisors = await db.execute(sql`
+            SELECT id FROM users
+            WHERE company_id = ${companyId}
+              AND role = 'supervisor'
+              AND (department_id = ${t.department_id} OR ${t.department_id} IS NULL)
+              AND is_active = true
+          `);
+
+          for (const sup of supervisors.rows as any[]) {
+            await db.insert(notifications).values({
+              company_id: companyId,
+              user_id: sup.id,
+              type: "escalation",
+              title: "تصعيد تذكرة عاجلة",
+              body: actions.message || `التذكرة #${t.ticket_number} بحاجة لاهتمام فوري`,
+              ticket_id: t.id,
+            });
+          }
+        }
+        results.push({ rule: rule.name, affected: (urgentTickets.rows as any[]).length });
+      }
+
+      if (rule.trigger_type === "sla_warning") {
+        const warningPercent = conditions.warning_percent || 80;
+        const slaTickets = await db.execute(sql`
+          SELECT t.id, t.ticket_number, t.assigned_to, t.sla_deadline,
+            EXTRACT(EPOCH FROM (t.sla_deadline - NOW())) / 3600 as hours_left,
+            EXTRACT(EPOCH FROM (t.sla_deadline - t.created_at)) / 3600 as total_hours
+          FROM tickets t
+          WHERE t.company_id = ${companyId}
+            AND t.status NOT IN ('closed', 'resolved')
+            AND t.sla_deadline IS NOT NULL
+            AND t.sla_deadline > NOW()
+        `);
+
+        for (const t of slaTickets.rows as any[]) {
+          const elapsed = t.total_hours - t.hours_left;
+          const percentUsed = (elapsed / t.total_hours) * 100;
+          if (percentUsed >= warningPercent && t.assigned_to) {
+            await db.insert(notifications).values({
+              company_id: companyId,
+              user_id: t.assigned_to,
+              type: "sla_warning",
+              title: "تحذير SLA",
+              body: actions.message || `التذكرة #${t.ticket_number} - وقت SLA يقترب من الانتهاء (${Math.round(t.hours_left)} ساعة متبقية)`,
+              ticket_id: t.id,
+            });
+          }
+        }
+        results.push({ rule: rule.name, affected: (slaTickets.rows as any[]).length });
+      }
+
+    } catch (err: any) {
+      results.push({ rule: rule.name, error: err.message });
+    }
+  }
+
+  return results;
+}
+
+export default router;

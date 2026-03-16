@@ -1,0 +1,131 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { tickets, notes, attachments, settings, companies } from "@workspace/db";
+import { eq, and, sql, desc } from "drizzle-orm";
+
+const router = Router();
+
+router.post("/portal/lookup", async (req, res) => {
+  try {
+    const { ticket_number, phone, company_slug } = req.body;
+
+    if (!ticket_number || !phone) {
+      return res.status(400).json({ message: "رقم التذكرة ورقم الجوال مطلوبان" });
+    }
+
+    if (!company_slug) {
+      return res.status(400).json({ message: "معرّف الشركة مطلوب" });
+    }
+
+    const [company] = await db.select().from(companies).where(eq(companies.slug, company_slug));
+    if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
+
+    const result = await db.execute(sql`
+      SELECT t.id, t.ticket_number, t.subject, t.customer_name, t.customer_phone,
+        t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
+        t.closed_at, t.sla_deadline,
+        COALESCE(d.name, '') as department_name
+      FROM tickets t
+      LEFT JOIN departments d ON t.department_id = d.id
+      WHERE t.company_id = ${company.id}
+        AND t.ticket_number = ${parseInt(ticket_number)}
+        AND t.customer_phone = ${phone}
+    `);
+
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(404).json({ message: "لم يتم العثور على التذكرة. تأكد من رقم التذكرة ورقم الجوال." });
+    }
+
+    const ticket = result.rows[0] as any;
+
+    const notesResult = await db.execute(sql`
+      SELECT id, author_name, content, type, created_at FROM notes
+      WHERE ticket_id = ${ticket.id} AND type = 'public'
+      ORDER BY created_at ASC
+    `);
+
+    const attachResult = await db.execute(sql`
+      SELECT id, file_name, file_url, file_type, created_at FROM attachments
+      WHERE ticket_id = ${ticket.id}
+      ORDER BY created_at DESC
+    `);
+
+    const [companySettings] = await db.select().from(settings)
+      .where(eq(settings.company_id, company.id));
+
+    return res.json({
+      ticket: {
+        ...ticket,
+        notes: notesResult.rows || [],
+        attachments: attachResult.rows || [],
+      },
+      branding: {
+        name: companySettings?.brand_name || company.name,
+        logo: companySettings?.brand_logo || null,
+        color: companySettings?.brand_color || company.brand_color || "#E85C36",
+      },
+    });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/portal/reply", async (req, res) => {
+  try {
+    const { ticket_id, ticket_number, phone, content, company_slug } = req.body;
+
+    if (!content || !phone || !company_slug) {
+      return res.status(400).json({ message: "المحتوى ورقم الجوال ومعرّف الشركة مطلوبة" });
+    }
+
+    const [company] = await db.select().from(companies).where(eq(companies.slug, company_slug));
+    if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
+
+    const verifyResult = await db.execute(sql`
+      SELECT id, customer_phone FROM tickets
+      WHERE company_id = ${company.id} AND id = ${ticket_id} AND customer_phone = ${phone}
+    `);
+    if (!verifyResult.rows || verifyResult.rows.length === 0) {
+      return res.status(403).json({ message: "غير مصرح" });
+    }
+
+    const [note] = await db.insert(notes).values({
+      company_id: company.id,
+      ticket_id: ticket_id,
+      author_name: (verifyResult.rows[0] as any).customer_phone || "الزبون",
+      content: content,
+      type: "public",
+    }).returning();
+
+    await db.execute(sql`
+      UPDATE tickets SET status = CASE WHEN status = 'closed' THEN 'open' ELSE status END,
+        updated_at = NOW()
+      WHERE id = ${ticket_id}
+    `);
+
+    return res.status(201).json(note);
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/portal/branding/:slug", async (req, res) => {
+  try {
+    const slug = req.params.slug;
+    const [company] = await db.select().from(companies).where(eq(companies.slug, slug));
+    if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
+
+    const [companySettings] = await db.select().from(settings)
+      .where(eq(settings.company_id, company.id));
+
+    return res.json({
+      name: companySettings?.brand_name || company.name,
+      logo: companySettings?.brand_logo || null,
+      color: companySettings?.brand_color || company.brand_color || "#E85C36",
+    });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+export default router;
