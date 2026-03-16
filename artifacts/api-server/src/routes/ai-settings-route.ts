@@ -7,6 +7,14 @@ import { getAvailableModels, getCostTier, testProviderConnection, encryptApiKey,
 
 const router: IRouter = Router();
 
+const VALID_PROVIDERS = ["gemini", "claude", "deepseek"] as const;
+const VALID_MODELS: Record<string, string[]> = {
+  gemini: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview", "gemini-3-pro-preview", "gemini-3.1-pro-preview"],
+  claude: ["claude-haiku-4-5", "claude-sonnet-4-6", "claude-opus-4-6"],
+  deepseek: ["deepseek-chat", "deepseek-reasoner"],
+};
+const ALL_MODELS = Object.values(VALID_MODELS).flat();
+
 const AI_TASK_LABELS: Record<string, string> = {
   classify: "التصنيف التلقائي",
   suggest_reply: "اقتراح الرد",
@@ -50,6 +58,10 @@ router.patch("/ai/settings/providers/:provider", authMiddleware, requireRole("ad
     const companyId = req.user!.company_id;
     const provider = req.params.provider as string;
     const { api_key, is_enabled } = req.body;
+
+    if (!VALID_PROVIDERS.includes(provider as typeof VALID_PROVIDERS[number])) {
+      return res.status(400).json({ message: "مزود غير صالح" });
+    }
 
     if (provider === "gemini" && is_enabled === false) {
       return res.status(400).json({ message: "لا يمكن تعطيل مزود Gemini لأنه مدمج مع النظام" });
@@ -128,6 +140,16 @@ router.patch("/ai/settings/tasks/:taskType", authMiddleware, requireRole("admin"
     const companyId = req.user!.company_id;
     const taskType = req.params.taskType as string;
     const { provider, model, is_enabled } = req.body;
+
+    if (!(taskType in AI_TASK_LABELS)) {
+      return res.status(400).json({ message: "نوع مهمة غير صالح" });
+    }
+    if (provider !== undefined && !VALID_PROVIDERS.includes(provider as typeof VALID_PROVIDERS[number])) {
+      return res.status(400).json({ message: "مزود غير صالح" });
+    }
+    if (model !== undefined && !ALL_MODELS.includes(model)) {
+      return res.status(400).json({ message: "نموذج غير صالح" });
+    }
 
     const [existing] = await db
       .select()
