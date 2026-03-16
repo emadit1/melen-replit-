@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import nodemailer from "nodemailer";
 import { db } from "@workspace/db";
-import { scheduledReports } from "@workspace/db";
-import { eq, and, lte, sql } from "drizzle-orm";
+import { scheduledReports, users } from "@workspace/db";
+import { eq, and, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
 
 let transporter: nodemailer.Transporter | null = null;
@@ -29,11 +29,53 @@ function getTransporter() {
   return transporter;
 }
 
-async function generateReportData(companyId: number, reportType: string, filters: any) {
+interface CreatorScope {
+  role: string;
+  department_id: number | null;
+  user_id: number;
+}
+
+function buildScopeClause(alias: string, scope: CreatorScope): string {
+  if (scope.role === "admin") return "";
+  if (scope.role === "supervisor" && scope.department_id) {
+    return ` AND ${alias}.department_id = ${scope.department_id}`;
+  }
+  return ` AND ${alias}.assigned_to = ${scope.user_id}`;
+}
+
+async function resolveCreatorScope(createdBy: number, companyId: number): Promise<CreatorScope | null> {
+  const result = await db.execute(sql`
+    SELECT id, role, department_id FROM users
+    WHERE id = ${createdBy} AND company_id = ${companyId}
+    LIMIT 1
+  `);
+  const row = (result.rows as any[])[0];
+  if (!row) return null;
+  return { role: row.role, department_id: row.department_id, user_id: row.id };
+}
+
+async function validateRecipients(recipients: any[], companyId: number): Promise<string[]> {
+  if (!recipients || recipients.length === 0) return [];
+
+  const emails = recipients.map((r: any) => r.email).filter(Boolean);
+  if (emails.length === 0) return [];
+
+  const emailArray = sql.raw(`ARRAY[${emails.map((e: string) => `'${e.replace(/'/g, "''")}'`).join(",")}]`);
+  const result = await db.execute(sql`
+    SELECT email FROM users
+    WHERE company_id = ${companyId}
+      AND email = ANY(${emailArray})
+      AND is_active = true
+  `);
+  return (result.rows as any[]).map((r: any) => r.email);
+}
+
+async function generateReportData(companyId: number, reportType: string, filters: any, scope: CreatorScope) {
   const dateFrom = filters?.date_from
     ? new Date(filters.date_from)
     : (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d; })();
   const dateTo = filters?.date_to ? new Date(filters.date_to) : new Date();
+  const scopeClause = sql.raw(buildScopeClause("t", scope));
 
   if (reportType === "tickets") {
     const result = await db.execute(sql`
@@ -46,12 +88,17 @@ async function generateReportData(companyId: number, reportType: string, filters
       LEFT JOIN users u ON t.assigned_to = u.id
       WHERE t.company_id = ${companyId}
         AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+        ${scopeClause}
       ORDER BY t.created_at DESC
     `);
     return result.rows as any[];
   }
 
   if (reportType === "agents") {
+    if (scope.role === "agent") return [];
+    const deptClause = scope.role === "supervisor" && scope.department_id
+      ? sql.raw(` AND u.department_id = ${scope.department_id}`)
+      : sql.raw("");
     const result = await db.execute(sql`
       SELECT
         u.full_name, COALESCE(d.name, '') as department,
@@ -62,6 +109,7 @@ async function generateReportData(companyId: number, reportType: string, filters
         AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
       LEFT JOIN departments d ON u.department_id = d.id
       WHERE u.company_id = ${companyId} AND u.role IN ('agent','supervisor','admin')
+        ${deptClause}
       GROUP BY u.full_name, d.name
       ORDER BY total_tickets DESC
     `);
@@ -106,14 +154,20 @@ async function processSchedule(schedule: any) {
     return;
   }
 
-  const recipients = (schedule.recipients as any[]) || [];
-  if (recipients.length === 0) {
-    console.log(`[ReportScheduler] No recipients for schedule ${schedule.id}`);
+  const scope = await resolveCreatorScope(schedule.created_by, schedule.company_id);
+  if (!scope) {
+    console.log(`[ReportScheduler] Creator user ${schedule.created_by} not found, skipping schedule ${schedule.id}`);
+    return;
+  }
+
+  const validEmails = await validateRecipients(schedule.recipients, schedule.company_id);
+  if (validEmails.length === 0) {
+    console.log(`[ReportScheduler] No valid company recipients for schedule ${schedule.id}`);
     return;
   }
 
   try {
-    const rows = await generateReportData(schedule.company_id, schedule.report_type, schedule.filters);
+    const rows = await generateReportData(schedule.company_id, schedule.report_type, schedule.filters, scope);
     if (rows.length === 0) {
       console.log(`[ReportScheduler] No data for schedule ${schedule.id}`);
       return;
@@ -121,11 +175,9 @@ async function processSchedule(schedule: any) {
 
     const attachment = createAttachment(rows, `report_${schedule.report_type}_${new Date().toISOString().split("T")[0]}`, schedule.format || "csv");
 
-    const emailAddresses = recipients.map((r: any) => r.email).join(", ");
-
     await mailer.sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to: emailAddresses,
+      to: validEmails.join(", "),
       subject: `Melen HelpDesk - ${schedule.name}`,
       text: `التقرير المجدول: ${schedule.name}\nالنوع: ${schedule.report_type}\nالتاريخ: ${new Date().toLocaleDateString("ar-SA")}`,
       attachments: [attachment],
@@ -135,7 +187,7 @@ async function processSchedule(schedule: any) {
       .set({ last_sent_at: new Date(), updated_at: new Date() })
       .where(eq(scheduledReports.id, schedule.id));
 
-    console.log(`[ReportScheduler] Sent schedule ${schedule.id} (${schedule.name}) to ${emailAddresses}`);
+    console.log(`[ReportScheduler] Sent schedule ${schedule.id} (${schedule.name}) to ${validEmails.join(", ")}`);
   } catch (err: any) {
     console.error(`[ReportScheduler] Error processing schedule ${schedule.id}:`, err.message);
   }
