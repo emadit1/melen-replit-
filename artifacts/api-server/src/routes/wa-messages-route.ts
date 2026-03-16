@@ -1,0 +1,202 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import { waMessages, users, settings } from "@workspace/db";
+import { eq, and, desc, sql } from "drizzle-orm";
+import { SendWaMessageBody } from "@workspace/api-zod";
+import { authMiddleware } from "../middleware/auth";
+
+const router: IRouter = Router();
+
+router.get("/wa/messages", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const { conv_status, assigned_to } = req.query;
+
+    const conversations = await db.execute(sql`
+      SELECT DISTINCT ON (from_number)
+        from_number as phone,
+        from_name as name,
+        body as last_message,
+        created_at as last_message_time,
+        conv_status,
+        assigned_to,
+        ticket_id,
+        (SELECT COUNT(*) FROM wa_messages w2 WHERE w2.from_number = wa_messages.from_number AND w2.is_read = false AND w2.company_id = ${companyId})::int as unread_count,
+        (SELECT full_name FROM users WHERE users.id = wa_messages.assigned_to) as assigned_to_name
+      FROM wa_messages
+      WHERE company_id = ${companyId}
+        ${conv_status ? sql`AND conv_status = ${conv_status as string}` : sql``}
+        ${assigned_to ? sql`AND assigned_to = ${parseInt(assigned_to as string)}` : sql``}
+      ORDER BY from_number, created_at DESC
+    `);
+
+    res.json(conversations.rows || []);
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/wa/messages/:phone", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const phone = req.params.phone;
+
+    const messages = await db
+      .select({
+        id: waMessages.id,
+        wa_id: waMessages.wa_id,
+        from_number: waMessages.from_number,
+        from_name: waMessages.from_name,
+        body: waMessages.body,
+        direction: waMessages.direction,
+        conv_status: waMessages.conv_status,
+        conv_tags: waMessages.conv_tags,
+        assigned_to: waMessages.assigned_to,
+        assigned_to_name: users.full_name,
+        is_note: waMessages.is_note,
+        is_read: waMessages.is_read,
+        ticket_id: waMessages.ticket_id,
+        created_at: waMessages.created_at,
+      })
+      .from(waMessages)
+      .leftJoin(users, eq(waMessages.assigned_to, users.id))
+      .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)))
+      .orderBy(waMessages.created_at);
+
+    await db
+      .update(waMessages)
+      .set({ is_read: true })
+      .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
+
+    res.json(messages.map(m => ({
+      ...m,
+      created_at: m.created_at.toISOString(),
+    })));
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/wa/send", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const body = SendWaMessageBody.parse(req.body);
+
+    const waToken = process.env.WA_TOKEN;
+    const [settingsRow] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    const phoneNumberId = settingsRow?.wa_phone_number_id || process.env.WA_PHONE_NUMBER_ID;
+
+    if (waToken && phoneNumberId) {
+      try {
+        const waRes = await fetch(`https://graph.facebook.com/v20.0/${phoneNumberId}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${waToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            to: body.phone.replace(/\D/g, ""),
+            type: "text",
+            text: { body: body.message },
+          }),
+        });
+        const waData = await waRes.json();
+      } catch {}
+    }
+
+    const [msg] = await db.insert(waMessages).values({
+      company_id: companyId,
+      from_number: body.phone,
+      body: body.message,
+      direction: "out",
+      is_read: true,
+    }).returning();
+
+    res.json({
+      ...msg,
+      created_at: msg.created_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+router.patch("/wa/conversations/:phone/status", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const phone = req.params.phone;
+    const { status } = req.body;
+
+    await db
+      .update(waMessages)
+      .set({ conv_status: status })
+      .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
+
+    res.json({ message: "تم تحديث حالة المحادثة" });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.patch("/wa/conversations/:phone/assign", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const phone = req.params.phone;
+    const { assigned_to } = req.body;
+
+    await db
+      .update(waMessages)
+      .set({ assigned_to })
+      .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
+
+    res.json({ message: "تم تعيين المحادثة" });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.get("/wa/webhook", (req, res) => {
+  const mode = req.query["hub.mode"];
+  const token = req.query["hub.verify_token"];
+  const challenge = req.query["hub.challenge"];
+  const verifyToken = process.env.WA_VERIFY_TOKEN || "melen_webhook_2024";
+
+  if (mode === "subscribe" && token === verifyToken) {
+    return res.status(200).send(challenge);
+  }
+  res.sendStatus(403);
+});
+
+router.post("/wa/webhook", async (req, res) => {
+  try {
+    const body = req.body;
+    if (body.object === "whatsapp_business_account") {
+      for (const entry of body.entry || []) {
+        for (const change of entry.changes || []) {
+          if (change.field === "messages") {
+            for (const msg of change.value?.messages || []) {
+              const from = msg.from;
+              const text = msg.text?.body || "";
+              const contactName = change.value?.contacts?.[0]?.profile?.name || "";
+
+              await db.insert(waMessages).values({
+                company_id: 1,
+                wa_id: msg.id,
+                from_number: from,
+                from_name: contactName,
+                body: text,
+                direction: "in",
+              });
+            }
+          }
+        }
+      }
+    }
+    res.json({ message: "ok" });
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+export default router;

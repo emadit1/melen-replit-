@@ -1,0 +1,81 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import { notes, tickets, notifications, users } from "@workspace/db";
+import { eq, and, desc } from "drizzle-orm";
+import { CreateNoteBody } from "@workspace/api-zod";
+import { authMiddleware } from "../middleware/auth";
+
+const router: IRouter = Router();
+
+router.get("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
+  try {
+    const ticketId = parseInt(req.params.ticketId);
+    const companyId = req.user!.company_id;
+
+    const [ticket] = await db.select().from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.company_id, companyId)));
+    if (!ticket) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    const noteRows = await db
+      .select()
+      .from(notes)
+      .where(eq(notes.ticket_id, ticketId))
+      .orderBy(desc(notes.created_at));
+
+    res.json(noteRows.map(n => ({
+      ...n,
+      created_at: n.created_at.toISOString(),
+    })));
+  } catch (e: any) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/tickets/:ticketId/notes", authMiddleware, async (req, res) => {
+  try {
+    const ticketId = parseInt(req.params.ticketId);
+    const companyId = req.user!.company_id;
+    const body = CreateNoteBody.parse(req.body);
+
+    const [ticket] = await db.select().from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.company_id, companyId)));
+    if (!ticket) return res.status(404).json({ message: "التذكرة غير موجودة" });
+
+    const [note] = await db.insert(notes).values({
+      company_id: companyId,
+      ticket_id: ticketId,
+      author_id: req.user!.id,
+      author_name: req.user!.full_name,
+      content: body.content,
+      type: body.type,
+    }).returning();
+
+    const mentionRegex = /@(\S+)/g;
+    let match;
+    while ((match = mentionRegex.exec(body.content)) !== null) {
+      const mentionedName = match[1];
+      const mentionedUsers = await db
+        .select()
+        .from(users)
+        .where(and(eq(users.company_id, companyId), eq(users.full_name, mentionedName)));
+
+      for (const mu of mentionedUsers) {
+        await db.insert(notifications).values({
+          company_id: companyId,
+          user_id: mu.id,
+          type: "mention",
+          title: "تم ذكرك في ملاحظة",
+          body: `${req.user!.full_name} ذكرك في تذكرة #${ticket.ticket_number}`,
+          ticket_id: ticketId,
+        });
+      }
+    }
+
+    res.status(201).json({
+      ...note,
+      created_at: note.created_at.toISOString(),
+    });
+  } catch (e: any) {
+    res.status(400).json({ message: e.message });
+  }
+});
+
+export default router;

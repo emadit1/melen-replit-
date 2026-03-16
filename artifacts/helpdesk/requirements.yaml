@@ -1,0 +1,20 @@
+packages:
+  "recharts": "Dashboard analytics charts and data visualization"
+  "framer-motion": "Page transitions, list staggers, and micro-interactions"
+  "date-fns": "Human-readable date formatting and manipulation"
+  "date-fns-tz": "Timezone support for SLA and business hours"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility function to efficiently merge Tailwind CSS classes"
+
+images:
+  - path: "artifacts/helpdesk/public/images/auth-bg.png"
+    description: "Abstract minimal 3D geometric shapes flowing in a dark premium environment, subtle deep orange and navy blue ambient lighting"
+    aspect_ratio: "16:9"
+  - path: "artifacts/helpdesk/public/images/avatar-placeholder.png"
+    description: "Minimalist geometric 3D avatar head in soft clay style, front view, light studio lighting"
+    aspect_ratio: "1:1"
+
+notes:
+  - App is fully Arabic RTL. The document body direction is handled in App.tsx.
+  - Using generated orval hooks from @workspace/api-client-react.
+  - Invalidation relies on standard endpoint paths as query keys.
