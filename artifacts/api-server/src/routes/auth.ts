@@ -71,6 +71,8 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
     const [fullUser] = await db.select().from(users).where(eq(users.id, user.id));
     if (!fullUser) return res.status(404).json({ message: "المستخدم غير موجود" });
 
+    const [company] = await db.select().from(companies).where(eq(companies.id, fullUser.company_id));
+
     return res.json({
       id: fullUser.id,
       full_name: fullUser.full_name,
@@ -81,6 +83,7 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
       is_active: fullUser.is_active,
       phone_visible: fullUser.phone_visible,
       dark_mode: fullUser.dark_mode,
+      company_slug: company?.slug || "melen",
       created_at: fullUser.created_at.toISOString(),
     });
   } catch (e: any) {

@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { attachments, tickets, users } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { attachments, tickets, users, companies } from "@workspace/db";
+import { eq, and, sql } from "drizzle-orm";
 import { UploadAttachmentBody } from "@workspace/api-zod";
 import { authMiddleware } from "../middleware/auth";
 
@@ -64,6 +64,44 @@ router.post("/tickets/:ticketId/attachments", authMiddleware, async (req, res) =
     });
   } catch (e: any) {
     return res.status(400).json({ message: e.message });
+  }
+});
+
+router.post("/portal/upload", async (req, res) => {
+  try {
+    const { ticket_id, ticket_number, phone, company_slug, file_name, file_url, file_type } = req.body;
+
+    if (!ticket_id || !phone || !company_slug || !file_name || !file_url) {
+      return res.status(400).json({ message: "بيانات ناقصة" });
+    }
+
+    const [company] = await db.select().from(companies).where(eq(companies.slug, company_slug));
+    if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
+
+    const verify = await db.execute(sql`
+      SELECT id FROM tickets
+      WHERE id = ${ticket_id} AND company_id = ${company.id} AND customer_phone = ${phone}
+    `);
+    if (!verify.rows || verify.rows.length === 0) {
+      return res.status(403).json({ message: "غير مصرح" });
+    }
+
+    const [attachment] = await db.insert(attachments).values({
+      company_id: company.id,
+      ticket_id: ticket_id,
+      file_name: file_name,
+      file_url: file_url,
+      file_type: file_type || null,
+      uploaded_by: null,
+    }).returning();
+
+    return res.status(201).json({
+      ...attachment,
+      uploaded_by_name: phone,
+      created_at: attachment.created_at.toISOString(),
+    });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
   }
 });
 

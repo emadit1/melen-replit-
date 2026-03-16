@@ -1,9 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Search, Send, ArrowLeft, Clock, CheckCircle, AlertCircle, Loader2, Globe } from "lucide-react";
+import { motion } from "framer-motion";
+import { Search, Send, ArrowLeft, Clock, CheckCircle, AlertCircle, Loader2, Globe, Paperclip } from "lucide-react";
 
 const API_BASE = import.meta.env.BASE_URL ? `${import.meta.env.BASE_URL}api` : "/api";
-const COMPANY_SLUG = "melen";
+
+function getCompanySlug(): string {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("company") || "melen";
+}
 
 const statusLabels: Record<string, { ar: string; en: string; color: string; bg: string }> = {
   open: { ar: "مفتوحة", en: "Open", color: "text-blue-600", bg: "bg-blue-50" },
@@ -23,15 +27,18 @@ export default function Portal() {
   const [loading, setLoading] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const msgsEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const isAr = lang === "ar";
+  const companySlug = getCompanySlug();
 
   useEffect(() => {
-    fetch(`${API_BASE}/portal/branding/${COMPANY_SLUG}`)
+    fetch(`${API_BASE}/portal/branding/${companySlug}`)
       .then(r => r.json())
       .then(d => setBranding(d))
       .catch(() => {});
-  }, []);
+  }, [companySlug]);
 
   useEffect(() => {
     msgsEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -45,7 +52,7 @@ export default function Portal() {
       const res = await fetch(`${API_BASE}/portal/lookup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket_number: ticketNumber, phone, company_slug: COMPANY_SLUG }),
+        body: JSON.stringify({ ticket_number: ticketNumber, phone, company_slug: companySlug }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
@@ -70,7 +77,7 @@ export default function Portal() {
           ticket_number: ticket.ticket_number,
           phone,
           content: replyText,
-          company_slug: COMPANY_SLUG,
+          company_slug: companySlug,
         }),
       });
       if (!res.ok) throw new Error("فشل الإرسال");
@@ -82,6 +89,48 @@ export default function Portal() {
     } finally {
       setSending(false);
     }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !ticket) return;
+    setUploading(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = reader.result as string;
+        const res = await fetch(`${API_BASE}/portal/upload`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ticket_id: ticket.id,
+            ticket_number: ticket.ticket_number,
+            phone,
+            company_slug: companySlug,
+            file_name: file.name,
+            file_url: dataUrl,
+            file_type: file.type,
+          }),
+        });
+        if (res.ok) {
+          const att = await res.json();
+          setTicket({
+            ...ticket,
+            notes: [...(ticket.notes || []), {
+              id: `att-${att.id}`,
+              author_name: phone,
+              content: `📎 ${isAr ? "مرفق" : "Attachment"}: ${file.name}`,
+              created_at: att.created_at,
+            }],
+          });
+        }
+        setUploading(false);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setUploading(false);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   const color = branding?.color || "#E85C36";
@@ -244,6 +293,21 @@ export default function Portal() {
 
               {ticket.status !== "closed" && ticket.status !== "resolved" ? (
                 <div className="flex gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept="image/*,.pdf,.doc,.docx,.txt"
+                    onChange={handleFileUpload}
+                  />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="px-3 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-all"
+                    title={isAr ? "إرفاق ملف" : "Attach file"}
+                  >
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Paperclip className="w-4 h-4" />}
+                  </button>
                   <input
                     value={replyText}
                     onChange={e => setReplyText(e.target.value)}
