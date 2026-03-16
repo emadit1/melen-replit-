@@ -7,16 +7,21 @@ function getHeaders(): Record<string, string> {
   return h;
 }
 
-export async function apiFetch<T = any>(path: string, options?: RequestInit): Promise<T> {
+export async function apiFetch<T = unknown>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}/api${path}`, {
     ...options,
     headers: { ...getHeaders(), ...options?.headers },
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(err.message || res.statusText);
+    throw new Error((err as { message?: string }).message || res.statusText);
   }
   return res.json();
+}
+
+interface SSEData {
+  done?: boolean;
+  content?: string;
 }
 
 export async function apiStream(
@@ -32,27 +37,31 @@ export async function apiStream(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(err.message || res.statusText);
+    throw new Error((err as { message?: string }).message || res.statusText);
   }
   const reader = res.body?.getReader();
   const decoder = new TextDecoder();
   if (!reader) return;
 
+  let buffer = "";
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    const text = decoder.decode(value, { stream: true });
-    const lines = text.split("\n");
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (line.startsWith("data: ")) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("data: ")) {
         try {
-          const data = JSON.parse(line.slice(6));
+          const data = JSON.parse(trimmed.slice(6)) as SSEData;
           if (data.done) {
             onDone();
             return;
           }
           if (data.content) onChunk(data.content);
-        } catch {}
+        } catch { /* incomplete JSON line, will be reassembled */ }
       }
     }
   }
