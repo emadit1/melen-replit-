@@ -40,7 +40,7 @@ router.get("/audit-logs", authMiddleware, requireRole("admin", "supervisor"), as
 
     const [totalResult] = await db.select({ count: count() }).from(auditLogs).where(where);
 
-    res.json({
+    return res.json({
       logs: rows.map(r => ({
         ...r,
         created_at: r.created_at.toISOString(),
@@ -50,7 +50,7 @@ router.get("/audit-logs", authMiddleware, requireRole("admin", "supervisor"), as
       limit: limitNum,
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

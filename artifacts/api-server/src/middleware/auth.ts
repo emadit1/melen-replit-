@@ -4,7 +4,11 @@ import { db } from "@workspace/db";
 import { users } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
-const JWT_SECRET = process.env.JWT_SECRET || "melen-helpdesk-secret-key-change-in-production";
+const _jwtSecret = process.env.JWT_SECRET;
+if (!_jwtSecret) {
+  throw new Error("JWT_SECRET environment variable is required");
+}
+const JWT_SECRET: string = _jwtSecret;
 
 export interface AuthUser {
   id: number;
@@ -41,7 +45,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 
   const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { id: number; company_id: number; role: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as unknown as { id: number; company_id: number; role: string };
     const [user] = await db
       .select()
       .from(users)
@@ -61,7 +65,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       phone_visible: user.phone_visible,
       dark_mode: user.dark_mode,
     };
-    next();
+    return next();
   } catch {
     return res.status(401).json({ message: "جلسة منتهية - يرجى تسجيل الدخول مجدداً" });
   }
@@ -75,6 +79,6 @@ export function requireRole(...roles: string[]) {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ message: "ليس لديك صلاحية لهذا الإجراء" });
     }
-    next();
+    return next();
   };
 }

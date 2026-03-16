@@ -23,10 +23,10 @@ router.get("/salla/order/:orderNumber", authMiddleware, async (req, res) => {
       return res.status(response.status).json({ message: "خطأ في جلب بيانات الطلب من سلة" });
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as Record<string, any>;
     const order = data.data;
 
-    res.json({
+    return res.json({
       id: order.id,
       reference_id: order.reference_id,
       status: order.status?.name || order.status,
@@ -43,7 +43,7 @@ router.get("/salla/order/:orderNumber", authMiddleware, async (req, res) => {
       created_at: order.date?.date,
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

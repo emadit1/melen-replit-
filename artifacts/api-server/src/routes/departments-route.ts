@@ -26,12 +26,12 @@ router.get("/departments", authMiddleware, async (req, res) => {
       .from(departments)
       .where(eq(departments.company_id, companyId));
 
-    res.json(deptRows.map(d => ({
+    return res.json(deptRows.map(d => ({
       ...d,
       created_at: d.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -49,20 +49,20 @@ router.post("/departments", authMiddleware, requireRole("admin", "supervisor"), 
       permissions: body.permissions || null,
     }).returning();
 
-    res.status(201).json({
+    return res.status(201).json({
       ...dept,
       members_count: 0,
       tickets_count: 0,
       created_at: dept.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.patch("/departments/:id", authMiddleware, requireRole("admin", "supervisor"), async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const body = UpdateDepartmentBody.parse(req.body);
 
@@ -81,18 +81,18 @@ router.patch("/departments/:id", authMiddleware, requireRole("admin", "superviso
 
     if (!updated) return res.status(404).json({ message: "القسم غير موجود" });
 
-    res.json({
+    return res.json({
       ...updated,
       created_at: updated.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.delete("/departments/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     const [deleted] = await db
@@ -101,9 +101,9 @@ router.delete("/departments/:id", authMiddleware, requireRole("admin"), async (r
       .returning();
 
     if (!deleted) return res.status(404).json({ message: "القسم غير موجود" });
-    res.json({ message: "تم حذف القسم" });
+    return res.json({ message: "تم حذف القسم" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

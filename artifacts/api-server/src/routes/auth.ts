@@ -36,7 +36,7 @@ router.post("/auth/login", async (req, res) => {
       dark_mode: user.dark_mode,
     });
 
-    res.json({
+    return res.json({
       user: {
         id: user.id,
         full_name: user.full_name,
@@ -52,16 +52,16 @@ router.post("/auth/login", async (req, res) => {
       token,
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.post("/auth/google", async (req, res) => {
   try {
     const body = GoogleLoginBody.parse(req.body);
-    res.status(501).json({ message: "Google login not yet configured - use email/password" });
+    return res.status(501).json({ message: "Google login not yet configured - use email/password" });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
@@ -71,7 +71,7 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
     const [fullUser] = await db.select().from(users).where(eq(users.id, user.id));
     if (!fullUser) return res.status(404).json({ message: "المستخدم غير موجود" });
 
-    res.json({
+    return res.json({
       id: fullUser.id,
       full_name: fullUser.full_name,
       email: fullUser.email,
@@ -84,12 +84,12 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
       created_at: fullUser.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.post("/auth/logout", authMiddleware, (_req, res) => {
-  res.json({ message: "تم تسجيل الخروج بنجاح" });
+  return res.json({ message: "تم تسجيل الخروج بنجاح" });
 });
 
 router.post("/auth/setup", async (req, res) => {
@@ -134,7 +134,7 @@ router.post("/auth/setup", async (req, res) => {
       dark_mode: user.dark_mode,
     });
 
-    res.json({
+    return res.json({
       user: {
         id: user.id,
         full_name: user.full_name,
@@ -150,7 +150,7 @@ router.post("/auth/setup", async (req, res) => {
       token,
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

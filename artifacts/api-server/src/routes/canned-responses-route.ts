@@ -20,12 +20,12 @@ router.get("/canned-responses", authMiddleware, async (req, res) => {
         or(eq(cannedResponses.is_shared, true), eq(cannedResponses.created_by, userId))
       ));
 
-    res.json(rows.map(r => ({
+    return res.json(rows.map(r => ({
       ...r,
       created_at: r.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -43,18 +43,18 @@ router.post("/canned-responses", authMiddleware, async (req, res) => {
       created_by: req.user!.id,
     }).returning();
 
-    res.status(201).json({
+    return res.status(201).json({
       ...cr,
       created_at: cr.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.patch("/canned-responses/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const body = CreateCannedResponseBody.parse(req.body);
 
@@ -71,18 +71,18 @@ router.patch("/canned-responses/:id", authMiddleware, async (req, res) => {
 
     if (!updated) return res.status(404).json({ message: "الرد غير موجود" });
 
-    res.json({
+    return res.json({
       ...updated,
       created_at: updated.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.delete("/canned-responses/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     const [deleted] = await db
@@ -91,9 +91,9 @@ router.delete("/canned-responses/:id", authMiddleware, async (req, res) => {
       .returning();
 
     if (!deleted) return res.status(404).json({ message: "الرد غير موجود" });
-    res.json({ message: "تم حذف الرد الجاهز" });
+    return res.json({ message: "تم حذف الرد الجاهز" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

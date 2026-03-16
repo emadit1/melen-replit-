@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { tickets, users, departments, notes, auditLogs } from "@workspace/db";
-import { eq, and, or, like, sql, desc, count } from "drizzle-orm";
+import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
 import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
 import { authMiddleware } from "../middleware/auth";
 
@@ -15,7 +15,7 @@ router.get("/tickets", authMiddleware, async (req, res) => {
     const limitNum = parseInt(limit as string) || 20;
     const offset = (pageNum - 1) * limitNum;
 
-    let conditions: any[] = [eq(tickets.company_id, companyId)];
+    const conditions: (SQL | undefined)[] = [eq(tickets.company_id, companyId)];
 
     if (status && status !== "all") conditions.push(eq(tickets.status, status as string));
     if (priority) conditions.push(eq(tickets.priority, priority as string));
@@ -91,14 +91,14 @@ router.get("/tickets", authMiddleware, async (req, res) => {
       };
     });
 
-    res.json({
+    return res.json({
       tickets: ticketList,
       total: totalResult.count,
       page: pageNum,
       limit: limitNum,
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -140,7 +140,7 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       details: `تذكرة #${ticketNumber} - ${body.customer_name}`,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       ...ticket,
       tags: ticket.tags ? JSON.parse(ticket.tags) : null,
       sla_deadline: ticket.sla_deadline?.toISOString() || null,
@@ -149,13 +149,13 @@ router.post("/tickets", authMiddleware, async (req, res) => {
       updated_at: ticket.updated_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.get("/tickets/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     const [ticket] = await db
@@ -191,7 +191,7 @@ router.get("/tickets/:id", authMiddleware, async (req, res) => {
 
     const notesCount = await db.select({ count: count() }).from(notes).where(eq(notes.ticket_id, id));
 
-    res.json({
+    return res.json({
       ...ticket,
       tags: ticket.tags ? JSON.parse(ticket.tags) : null,
       sla_deadline: ticket.sla_deadline?.toISOString() || null,
@@ -201,17 +201,17 @@ router.get("/tickets/:id", authMiddleware, async (req, res) => {
       notes_count: notesCount[0]?.count || 0,
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.patch("/tickets/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const body = UpdateTicketBody.parse(req.body);
 
-    const updateData: any = { updated_at: new Date() };
+    const updateData: Partial<typeof tickets.$inferInsert> = { updated_at: new Date() };
     if (body.subject !== undefined) updateData.subject = body.subject;
     if (body.customer_name !== undefined) updateData.customer_name = body.customer_name;
     if (body.customer_phone !== undefined) updateData.customer_phone = body.customer_phone;
@@ -247,7 +247,7 @@ router.patch("/tickets/:id", authMiddleware, async (req, res) => {
       details: JSON.stringify(body),
     });
 
-    res.json({
+    return res.json({
       ...updated,
       tags: updated.tags ? JSON.parse(updated.tags) : null,
       sla_deadline: updated.sla_deadline?.toISOString() || null,
@@ -256,13 +256,13 @@ router.patch("/tickets/:id", authMiddleware, async (req, res) => {
       updated_at: updated.updated_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.delete("/tickets/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     const [deleted] = await db
@@ -280,19 +280,19 @@ router.delete("/tickets/:id", authMiddleware, async (req, res) => {
       details: `حذف تذكرة #${deleted.ticket_number}`,
     });
 
-    res.json({ message: "تم حذف التذكرة" });
+    return res.json({ message: "تم حذف التذكرة" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const { status } = UpdateTicketStatusBody.parse(req.body);
 
-    const updateData: any = { status, updated_at: new Date() };
+    const updateData: Partial<typeof tickets.$inferInsert> = { status, updated_at: new Date() };
     if (status === "closed" || status === "resolved") {
       updateData.closed_at = new Date();
     }
@@ -313,7 +313,7 @@ router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
       details: `تم تغيير الحالة إلى ${status}`,
     });
 
-    res.json({
+    return res.json({
       ...updated,
       tags: updated.tags ? JSON.parse(updated.tags) : null,
       sla_deadline: updated.sla_deadline?.toISOString() || null,
@@ -322,13 +322,13 @@ router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
       updated_at: updated.updated_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const { assigned_to } = AssignTicketBody.parse(req.body);
 
@@ -348,7 +348,7 @@ router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
       details: `تم تعيين التذكرة`,
     });
 
-    res.json({
+    return res.json({
       ...updated,
       tags: updated.tags ? JSON.parse(updated.tags) : null,
       sla_deadline: updated.sla_deadline?.toISOString() || null,
@@ -357,7 +357,7 @@ router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
       updated_at: updated.updated_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 

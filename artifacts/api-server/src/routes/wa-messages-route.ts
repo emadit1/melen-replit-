@@ -30,16 +30,16 @@ router.get("/wa/messages", authMiddleware, async (req, res) => {
       ORDER BY from_number, created_at DESC
     `);
 
-    res.json(conversations.rows || []);
+    return res.json(conversations.rows || []);
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.get("/wa/messages/:phone", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const phone = req.params.phone;
+    const phone = req.params.phone as string;
 
     const messages = await db
       .select({
@@ -68,12 +68,12 @@ router.get("/wa/messages/:phone", authMiddleware, async (req, res) => {
       .set({ is_read: true })
       .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
 
-    res.json(messages.map(m => ({
+    return res.json(messages.map(m => ({
       ...m,
       created_at: m.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -113,19 +113,19 @@ router.post("/wa/send", authMiddleware, async (req, res) => {
       is_read: true,
     }).returning();
 
-    res.json({
+    return res.json({
       ...msg,
       created_at: msg.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.patch("/wa/conversations/:phone/status", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const phone = req.params.phone;
+    const phone = req.params.phone as string;
     const { status } = req.body;
 
     await db
@@ -133,16 +133,16 @@ router.patch("/wa/conversations/:phone/status", authMiddleware, async (req, res)
       .set({ conv_status: status })
       .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
 
-    res.json({ message: "تم تحديث حالة المحادثة" });
+    return res.json({ message: "تم تحديث حالة المحادثة" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.patch("/wa/conversations/:phone/assign", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const phone = req.params.phone;
+    const phone = req.params.phone as string;
     const { assigned_to } = req.body;
 
     await db
@@ -150,9 +150,9 @@ router.patch("/wa/conversations/:phone/assign", authMiddleware, async (req, res)
       .set({ assigned_to })
       .where(and(eq(waMessages.from_number, phone), eq(waMessages.company_id, companyId)));
 
-    res.json({ message: "تم تعيين المحادثة" });
+    return res.json({ message: "تم تعيين المحادثة" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -160,12 +160,15 @@ router.get("/wa/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
-  const verifyToken = process.env.WA_VERIFY_TOKEN || "melen_webhook_2024";
+  const verifyToken = process.env.WA_VERIFY_TOKEN;
+  if (!verifyToken) {
+    return res.status(503).json({ message: "WA_VERIFY_TOKEN not configured" });
+  }
 
   if (mode === "subscribe" && token === verifyToken) {
     return res.status(200).send(challenge);
   }
-  res.sendStatus(403);
+  return res.sendStatus(403);
 });
 
 router.post("/wa/webhook", async (req, res) => {
@@ -193,9 +196,9 @@ router.post("/wa/webhook", async (req, res) => {
         }
       }
     }
-    res.json({ message: "ok" });
+    return res.json({ message: "ok" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

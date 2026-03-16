@@ -35,12 +35,12 @@ router.get("/users", authMiddleware, async (req, res) => {
       .leftJoin(departments, eq(users.department_id, departments.id))
       .where(and(...conditions));
 
-    res.json(userRows.map(u => ({
+    return res.json(userRows.map(u => ({
       ...u,
       created_at: u.created_at.toISOString(),
     })));
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
@@ -74,7 +74,7 @@ router.post("/users", authMiddleware, requireRole("admin"), async (req, res) => 
       details: `إنشاء مستخدم: ${body.full_name}`,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       id: user.id,
       full_name: user.full_name,
       email: user.email,
@@ -87,13 +87,13 @@ router.post("/users", authMiddleware, requireRole("admin"), async (req, res) => 
       created_at: user.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.get("/users/:id", authMiddleware, async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     const [user] = await db
@@ -115,15 +115,15 @@ router.get("/users/:id", authMiddleware, async (req, res) => {
       .where(and(eq(users.id, id), eq(users.company_id, companyId)));
 
     if (!user) return res.status(404).json({ message: "المستخدم غير موجود" });
-    res.json({ ...user, created_at: user.created_at.toISOString() });
+    return res.json({ ...user, created_at: user.created_at.toISOString() });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
 router.patch("/users/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
     const body = UpdateUserBody.parse(req.body);
 
@@ -146,7 +146,7 @@ router.patch("/users/:id", authMiddleware, requireRole("admin"), async (req, res
 
     if (!updated) return res.status(404).json({ message: "المستخدم غير موجود" });
 
-    res.json({
+    return res.json({
       id: updated.id,
       full_name: updated.full_name,
       email: updated.email,
@@ -159,13 +159,13 @@ router.patch("/users/:id", authMiddleware, requireRole("admin"), async (req, res
       created_at: updated.created_at.toISOString(),
     });
   } catch (e: any) {
-    res.status(400).json({ message: e.message });
+    return res.status(400).json({ message: e.message });
   }
 });
 
 router.delete("/users/:id", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
 
     if (id === req.user!.id) {
@@ -178,9 +178,9 @@ router.delete("/users/:id", authMiddleware, requireRole("admin"), async (req, re
       .returning();
 
     if (!deleted) return res.status(404).json({ message: "المستخدم غير موجود" });
-    res.json({ message: "تم حذف المستخدم" });
+    return res.json({ message: "تم حذف المستخدم" });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 

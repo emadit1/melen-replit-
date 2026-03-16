@@ -81,7 +81,7 @@ router.get("/dashboard/stats", authMiddleware, async (req, res) => {
       ORDER BY assigned DESC
     `);
 
-    res.json({
+    return res.json({
       total_tickets: total.count,
       open_tickets: open.count,
       in_progress_tickets: progress.count,
@@ -100,7 +100,7 @@ router.get("/dashboard/stats", authMiddleware, async (req, res) => {
       agent_performance: agentPerf.rows || [],
     });
   } catch (e: any) {
-    res.status(500).json({ message: e.message });
+    return res.status(500).json({ message: e.message });
   }
 });
 
