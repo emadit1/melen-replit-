@@ -1,6 +1,7 @@
 import app from "./app";
 import { startReportScheduler } from "./services/report-scheduler";
 import { startAutomationScheduler } from "./services/automation-scheduler";
+import { startEmailPoller } from "./services/email-poller";
 
 const rawPort = process.env["PORT"];
 
@@ -20,4 +21,5 @@ app.listen(port, () => {
   console.log(`Server listening on port ${port}`);
   startReportScheduler();
   startAutomationScheduler();
+  startEmailPoller();
 });

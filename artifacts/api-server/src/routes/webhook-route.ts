@@ -1,5 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
+import dns from "dns/promises";
+import net from "net";
 import { db } from "@workspace/db";
 import { webhookConfigs, apiKeys } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
@@ -168,6 +170,62 @@ router.delete("/api-keys/:id", authMiddleware, requireRole("admin"), async (req,
   }
 });
 
+function isPrivateIP(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts[0] === 127) return true;
+    if (parts[0] === 10) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 0) return true;
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    if (lower === "::1" || lower === "::") return true;
+    if (lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true;
+    if (lower.startsWith("::ffff:")) {
+      const v4 = lower.slice(7);
+      if (net.isIPv4(v4)) return isPrivateIP(v4);
+    }
+    return false;
+  }
+  return true;
+}
+
+async function isUrlSafe(urlStr: string): Promise<boolean> {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    const host = parsed.hostname.toLowerCase();
+
+    const blockedHosts = [
+      "localhost", "metadata.google.internal", "metadata.google.com",
+    ];
+    if (blockedHosts.includes(host)) return false;
+    if (host.endsWith(".local") || host.endsWith(".internal")) return false;
+
+    if (net.isIP(host)) {
+      return !isPrivateIP(host);
+    }
+
+    try {
+      const addresses = await dns.resolve4(host);
+      for (const addr of addresses) {
+        if (isPrivateIP(addr)) return false;
+      }
+    } catch {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function dispatchWebhook(companyId: number, event: string, payload: any) {
   try {
     const hooks = await db.select().from(webhookConfigs)
@@ -176,6 +234,11 @@ export async function dispatchWebhook(companyId: number, event: string, payload:
     for (const hook of hooks) {
       const events = hook.events as string[];
       if (!events.includes(event)) continue;
+
+      if (!(await isUrlSafe(hook.url))) {
+        console.warn(`[Webhook] Blocked unsafe URL: ${hook.url}`);
+        continue;
+      }
 
       const body = JSON.stringify({ event, timestamp: new Date().toISOString(), data: payload });
       const signature = crypto.createHmac("sha256", hook.secret || "").update(body).digest("hex");

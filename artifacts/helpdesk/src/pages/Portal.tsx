@@ -20,6 +20,8 @@ const statusLabels: Record<string, { ar: string; en: string; color: string; bg: 
 export default function Portal() {
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [ticketNumber, setTicketNumber] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [lookupMode, setLookupMode] = useState<"ticket" | "order">("order");
   const [phone, setPhone] = useState("");
   const [ticket, setTicket] = useState<any>(null);
   const [branding, setBranding] = useState<any>(null);
@@ -52,7 +54,11 @@ export default function Portal() {
       const res = await fetch(`${API_BASE}/portal/lookup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket_number: ticketNumber, phone, company_slug: companySlug }),
+        body: JSON.stringify({
+          ...(lookupMode === "order" ? { order_number: orderNumber } : { ticket_number: ticketNumber }),
+          phone,
+          company_slug: companySlug,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
@@ -168,25 +174,61 @@ export default function Portal() {
                 {isAr ? "متابعة التذكرة" : "Track Your Ticket"}
               </h1>
               <p className="text-sm text-slate-500">
-                {isAr ? "أدخل رقم التذكرة ورقم الجوال للمتابعة" : "Enter your ticket number and phone to track"}
+                {isAr ? "أدخل رقم الطلب أو رقم التذكرة ورقم الجوال للمتابعة" : "Enter your order or ticket number and phone to track"}
               </p>
             </div>
 
             <form onSubmit={handleLookup} className="p-6 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1.5">
+              <div className="flex gap-2 mb-2">
+                <button
+                  type="button"
+                  onClick={() => setLookupMode("order")}
+                  className={`flex-1 py-2 rounded-xl text-sm font-bold transition-colors ${lookupMode === "order" ? "text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  style={lookupMode === "order" ? { backgroundColor: color } : {}}
+                >
+                  {isAr ? "رقم الطلب" : "Order Number"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLookupMode("ticket")}
+                  className={`flex-1 py-2 rounded-xl text-sm font-bold transition-colors ${lookupMode === "ticket" ? "text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  style={lookupMode === "ticket" ? { backgroundColor: color } : {}}
+                >
                   {isAr ? "رقم التذكرة" : "Ticket Number"}
-                </label>
-                <input
-                  type="text"
-                  value={ticketNumber}
-                  onChange={e => setTicketNumber(e.target.value)}
-                  placeholder={isAr ? "مثال: 1001" : "e.g. 1001"}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 text-sm outline-none focus:border-primary transition-colors"
-                  dir="ltr"
-                  required
-                />
+                </button>
               </div>
+
+              {lookupMode === "order" ? (
+                <div>
+                  <label className="text-xs font-bold text-slate-600 block mb-1.5">
+                    {isAr ? "رقم الطلب" : "Order Number"}
+                  </label>
+                  <input
+                    type="text"
+                    value={orderNumber}
+                    onChange={e => setOrderNumber(e.target.value)}
+                    placeholder={isAr ? "مثال: ORD-12345" : "e.g. ORD-12345"}
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 text-sm outline-none focus:border-primary transition-colors"
+                    dir="ltr"
+                    required
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-bold text-slate-600 block mb-1.5">
+                    {isAr ? "رقم التذكرة" : "Ticket Number"}
+                  </label>
+                  <input
+                    type="text"
+                    value={ticketNumber}
+                    onChange={e => setTicketNumber(e.target.value)}
+                    placeholder={isAr ? "مثال: 1001" : "e.g. 1001"}
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 text-sm outline-none focus:border-primary transition-colors"
+                    dir="ltr"
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-slate-600 block mb-1.5">
                   {isAr ? "رقم الجوال" : "Phone Number"}

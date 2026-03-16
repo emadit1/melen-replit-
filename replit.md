@@ -256,6 +256,8 @@ Utility scripts. Run via `pnpm --filter @workspace/scripts run <script>`.
 
 ## Customer Portal & Chat Widget
 
-- **Portal**: Public page at /portal, no auth required, bilingual AR/EN, customer looks up ticket by number+phone
+- **Portal**: Public page at /portal, no auth required, bilingual AR/EN, customer looks up ticket by order_number+phone OR ticket_number+phone (toggle mode)
 - **Widget**: Embeddable JS script via GET /widget/embed.js, creates chat-channel tickets, polling-based message refresh every 5s
+- **Email Poller**: IMAP ingestion cron (every 5 minutes) in `email-poller.ts`, creates tickets from inbound emails per company
+- **SSRF Protection**: Webhook dispatch validates URLs via DNS resolution + private IP blocking (RFC 1918, link-local, loopback, metadata)
 - **Widget embed**: `<script src="{baseUrl}/api/widget/embed.js" data-company="melen"></script>`

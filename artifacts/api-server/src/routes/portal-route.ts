@@ -7,10 +7,14 @@ const router = Router();
 
 router.post("/portal/lookup", async (req, res) => {
   try {
-    const { ticket_number, phone, company_slug } = req.body;
+    const { ticket_number, order_number, phone, company_slug } = req.body;
 
-    if (!ticket_number || !phone) {
-      return res.status(400).json({ message: "رقم التذكرة ورقم الجوال مطلوبان" });
+    if (!phone) {
+      return res.status(400).json({ message: "رقم الجوال مطلوب" });
+    }
+
+    if (!ticket_number && !order_number) {
+      return res.status(400).json({ message: "رقم التذكرة أو رقم الطلب مطلوب" });
     }
 
     if (!company_slug) {
@@ -20,20 +24,32 @@ router.post("/portal/lookup", async (req, res) => {
     const [company] = await db.select().from(companies).where(eq(companies.slug, company_slug));
     if (!company) return res.status(404).json({ message: "الشركة غير موجودة" });
 
-    const result = await db.execute(sql`
+    let lookupCondition: string;
+    if (order_number) {
+      lookupCondition = `AND t.order_number = '${order_number.replace(/'/g, "''")}'`;
+    } else {
+      lookupCondition = `AND t.ticket_number = ${parseInt(ticket_number)}`;
+    }
+
+    const result = await db.execute(sql.raw(`
       SELECT t.id, t.ticket_number, t.subject, t.customer_name, t.customer_phone,
-        t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
+        t.order_number, t.status, t.priority, t.channel, t.category, t.created_at, t.updated_at,
         t.closed_at, t.sla_deadline,
         COALESCE(d.name, '') as department_name
       FROM tickets t
       LEFT JOIN departments d ON t.department_id = d.id
       WHERE t.company_id = ${company.id}
-        AND t.ticket_number = ${parseInt(ticket_number)}
-        AND t.customer_phone = ${phone}
-    `);
+        ${lookupCondition}
+        AND t.customer_phone = '${phone.replace(/'/g, "''")}'
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    `));
 
     if (!result.rows || result.rows.length === 0) {
-      return res.status(404).json({ message: "لم يتم العثور على التذكرة. تأكد من رقم التذكرة ورقم الجوال." });
+      const msg = order_number
+        ? "لم يتم العثور على التذكرة. تأكد من رقم الطلب ورقم الجوال."
+        : "لم يتم العثور على التذكرة. تأكد من رقم التذكرة ورقم الجوال.";
+      return res.status(404).json({ message: msg });
     }
 
     const ticket = result.rows[0] as any;
