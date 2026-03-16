@@ -1,0 +1,176 @@
+import cron from "node-cron";
+import nodemailer from "nodemailer";
+import { db } from "@workspace/db";
+import { scheduledReports } from "@workspace/db";
+import { eq, and, lte, sql } from "drizzle-orm";
+import * as XLSX from "xlsx";
+
+let transporter: nodemailer.Transporter | null = null;
+
+function getTransporter() {
+  if (transporter) return transporter;
+
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT || "587");
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) {
+    return null;
+  }
+
+  transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+  });
+
+  return transporter;
+}
+
+async function generateReportData(companyId: number, reportType: string, filters: any) {
+  const dateFrom = filters?.date_from
+    ? new Date(filters.date_from)
+    : (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d; })();
+  const dateTo = filters?.date_to ? new Date(filters.date_to) : new Date();
+
+  if (reportType === "tickets") {
+    const result = await db.execute(sql`
+      SELECT
+        t.ticket_number, t.subject, t.customer_name, t.status, t.priority,
+        COALESCE(d.name, '') as department, COALESCE(u.full_name, '') as assigned_to,
+        t.category, t.channel, t.created_at, t.closed_at
+      FROM tickets t
+      LEFT JOIN departments d ON t.department_id = d.id
+      LEFT JOIN users u ON t.assigned_to = u.id
+      WHERE t.company_id = ${companyId}
+        AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+      ORDER BY t.created_at DESC
+    `);
+    return result.rows as any[];
+  }
+
+  if (reportType === "agents") {
+    const result = await db.execute(sql`
+      SELECT
+        u.full_name, COALESCE(d.name, '') as department,
+        COUNT(t.id)::int as total_tickets,
+        COUNT(CASE WHEN t.status IN ('closed','resolved') THEN 1 END)::int as resolved
+      FROM users u
+      LEFT JOIN tickets t ON t.assigned_to = u.id AND t.company_id = ${companyId}
+        AND t.created_at >= ${dateFrom} AND t.created_at <= ${dateTo}
+      LEFT JOIN departments d ON u.department_id = d.id
+      WHERE u.company_id = ${companyId} AND u.role IN ('agent','supervisor','admin')
+      GROUP BY u.full_name, d.name
+      ORDER BY total_tickets DESC
+    `);
+    return result.rows as any[];
+  }
+
+  return [];
+}
+
+function createAttachment(rows: any[], filename: string, format: string) {
+  if (format === "xlsx") {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Report");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    return {
+      filename: `${filename}.xlsx`,
+      content: Buffer.from(buf),
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+  }
+
+  const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+  const csvLines = [
+    "\uFEFF" + headers.join(","),
+    ...rows.map(r => headers.map(h => {
+      const val = r[h] == null ? "" : String(r[h]);
+      return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
+    }).join(","))
+  ];
+  return {
+    filename: `${filename}.csv`,
+    content: Buffer.from(csvLines.join("\n"), "utf-8"),
+    contentType: "text/csv",
+  };
+}
+
+async function processSchedule(schedule: any) {
+  const mailer = getTransporter();
+  if (!mailer) {
+    console.log(`[ReportScheduler] SMTP not configured, skipping schedule ${schedule.id}: ${schedule.name}`);
+    return;
+  }
+
+  const recipients = (schedule.recipients as any[]) || [];
+  if (recipients.length === 0) {
+    console.log(`[ReportScheduler] No recipients for schedule ${schedule.id}`);
+    return;
+  }
+
+  try {
+    const rows = await generateReportData(schedule.company_id, schedule.report_type, schedule.filters);
+    if (rows.length === 0) {
+      console.log(`[ReportScheduler] No data for schedule ${schedule.id}`);
+      return;
+    }
+
+    const attachment = createAttachment(rows, `report_${schedule.report_type}_${new Date().toISOString().split("T")[0]}`, schedule.format || "csv");
+
+    const emailAddresses = recipients.map((r: any) => r.email).join(", ");
+
+    await mailer.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to: emailAddresses,
+      subject: `Melen HelpDesk - ${schedule.name}`,
+      text: `التقرير المجدول: ${schedule.name}\nالنوع: ${schedule.report_type}\nالتاريخ: ${new Date().toLocaleDateString("ar-SA")}`,
+      attachments: [attachment],
+    });
+
+    await db.update(scheduledReports)
+      .set({ last_sent_at: new Date(), updated_at: new Date() })
+      .where(eq(scheduledReports.id, schedule.id));
+
+    console.log(`[ReportScheduler] Sent schedule ${schedule.id} (${schedule.name}) to ${emailAddresses}`);
+  } catch (err: any) {
+    console.error(`[ReportScheduler] Error processing schedule ${schedule.id}:`, err.message);
+  }
+}
+
+function shouldRun(schedule: string, lastSent: Date | null): boolean {
+  const now = new Date();
+  if (!lastSent) return true;
+
+  const diff = now.getTime() - lastSent.getTime();
+  const hours = diff / (1000 * 60 * 60);
+
+  if (schedule === "daily" && hours >= 23) return true;
+  if (schedule === "weekly" && hours >= 167) return true;
+  if (schedule === "monthly" && hours >= 719) return true;
+
+  return false;
+}
+
+export function startReportScheduler() {
+  cron.schedule("0 8 * * *", async () => {
+    console.log("[ReportScheduler] Running scheduled reports check...");
+    try {
+      const schedules = await db.select().from(scheduledReports)
+        .where(eq(scheduledReports.enabled, true));
+
+      for (const schedule of schedules) {
+        if (shouldRun(schedule.schedule, schedule.last_sent_at)) {
+          await processSchedule(schedule);
+        }
+      }
+    } catch (err: any) {
+      console.error("[ReportScheduler] Error:", err.message);
+    }
+  });
+
+  console.log("[ReportScheduler] Cron scheduler started (runs daily at 08:00)");
+}

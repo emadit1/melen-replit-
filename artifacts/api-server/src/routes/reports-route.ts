@@ -205,6 +205,7 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
     const slaRate = row.sla_total > 0 ? Math.round((row.sla_met / row.sla_total) * 100) : 100;
     const reopenRate = row.ever_closed > 0 ? Math.round((row.reopened / row.ever_closed) * 100) : 0;
 
+    const csatScopeClause = sql.raw(scopeSQL("t", scope));
     const csatResult = await db.execute(sql`
       SELECT
         COALESCE(ROUND(AVG(r.rating)::numeric, 1), 0) as avg_rating,
@@ -213,6 +214,7 @@ router.get("/reports/overview", authMiddleware, async (req, res) => {
       JOIN tickets t ON r.ticket_id = t.id
       WHERE r.company_id = ${companyId}
         AND r.created_at >= ${dateFrom} AND r.created_at <= ${dateTo}
+        ${csatScopeClause}
     `);
     const csatRow = (csatResult.rows as any[])[0] || {};
     const csatScore = Number(csatRow.avg_rating) || 0;
