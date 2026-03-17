@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useListDepartments, useCreateDepartment, useUpdateDepartment, useDeleteDepartment, useListUsers } from "@workspace/api-client-react";
+import type { Department, User } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Building2, Plus, Users, Ticket, MoreHorizontal, Edit, Trash, AlertTriangle, X, Loader2, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export default function Departments() {
     setShowModal(true);
   };
 
-  const openEdit = (dept: any) => {
+  const openEdit = (dept: Department) => {
     setForm({ name: dept.name, description: dept.description || "", color: dept.color || "#E85C36" });
     setEditingId(dept.id);
     setShowModal(true);
@@ -69,9 +70,9 @@ export default function Departments() {
     }
   };
 
-  const getDeptMembers = (deptId: number) => {
+  const getDeptMembers = (deptId: number): User[] => {
     if (!allUsers) return [];
-    return (allUsers as any[]).filter((u: any) => u.department_id === deptId);
+    return (allUsers as User[]).filter((u) => u.department_id === deptId);
   };
 
   return (
@@ -99,7 +100,7 @@ export default function Departments() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {departments?.map((dept: any, i: number) => {
+          {(departments as Department[] | undefined)?.map((dept, i) => {
             const members = getDeptMembers(dept.id);
             return (
               <motion.div 
@@ -164,7 +165,7 @@ export default function Departments() {
                 {members.length > 0 && (
                   <div className="mb-4 relative z-10">
                     <div className="flex items-center gap-1 flex-wrap">
-                      {members.slice(0, 4).map((m: any) => (
+                      {members.slice(0, 4).map((m) => (
                         <span key={m.id} className="inline-flex items-center gap-1 text-xs font-medium bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-lg border border-slate-100 dark:border-slate-700/50">
                           <UserCircle className="w-3 h-3 text-slate-400" />
                           {m.full_name}
