@@ -1,7 +1,16 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { db } from "@workspace/db";
 import { tickets, notes, attachments, settings, companies } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
+
+const portalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { message: "عدد المحاولات تجاوز الحد المسموح، حاول لاحقاً" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 interface PortalTicketRow {
   id: number;
@@ -23,7 +32,7 @@ interface PortalTicketRow {
 
 const router = Router();
 
-router.post("/portal/lookup", async (req, res) => {
+router.post("/portal/lookup", portalLimiter, async (req, res) => {
   try {
     const { ticket_number, order_number, phone, company_slug } = req.body;
 
@@ -118,7 +127,7 @@ router.post("/portal/lookup", async (req, res) => {
   }
 });
 
-router.post("/portal/reply", async (req, res) => {
+router.post("/portal/reply", portalLimiter, async (req, res) => {
   try {
     const { ticket_id, ticket_number, phone, content, company_slug } = req.body;
 
@@ -180,7 +189,7 @@ router.get("/portal/branding/:slug", async (req, res) => {
   }
 });
 
-router.post("/portal/upload", async (req, res) => {
+router.post("/portal/upload", portalLimiter, async (req, res) => {
   try {
     const { ticket_id, phone, company_slug, file_name, file_url, file_type } = req.body;
 
