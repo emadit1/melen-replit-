@@ -1,19 +1,36 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useListTickets, useUpdateTicketStatus, useCreateTicket, useUpdateTicket, useListDepartments, useListUsers } from "@workspace/api-client-react";
+import type { Ticket, Note, User, Department, UpdateTicketRequest, CreateTicketRequest } from "@workspace/api-client-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Filter, MoreHorizontal, Plus, X, MessageSquare, Clock, Send, Ticket as TicketIcon, Sparkles, Brain, MessageSquarePlus, FileText, Smile, Frown, Meh, Copy, Check, CheckSquare, Square, Users, ExternalLink, AtSign, Edit3 } from "lucide-react";
+import { Search, Filter, Plus, X, Clock, Send, Ticket as TicketIcon, Sparkles, Brain, MessageSquarePlus, FileText, Smile, Frown, Meh, Copy, Check, CheckSquare, Square, Users, ExternalLink, AtSign, Edit3 } from "lucide-react";
 import { formatRelativeTime, getStatusColor, getStatusLabel, getPriorityLabel, cn, getPriorityColor } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import { useLocation } from "wouter";
+
+interface SentimentResult {
+  sentiment: string;
+  label_ar: string;
+  score: number;
+  reason: string;
+}
+
+interface SuggestedReplyResult {
+  suggested_reply: string;
+  notes?: string;
+}
+
+interface SummaryResult {
+  summary: string;
+}
 
 export default function Tickets() {
   const [activeTab, setActiveTab] = useState<string>("");
   const [search, setSearch] = useState("");
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [showSanad, setShowSanad] = useState(false);
-  const [sentimentData, setSentimentData] = useState<any>(null);
-  const [suggestedReply, setSuggestedReply] = useState<any>(null);
+  const [sentimentData, setSentimentData] = useState<SentimentResult | null>(null);
+  const [suggestedReply, setSuggestedReply] = useState<SuggestedReplyResult | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -21,11 +38,11 @@ export default function Tickets() {
   const [bulkAction, setBulkAction] = useState("");
   const [bulkAssignUser, setBulkAssignUser] = useState<number | null>(null);
   const [noteText, setNoteText] = useState("");
-  const [noteTab, setNoteTab] = useState<"internal">("internal");
   const [showMentionDropdown, setShowMentionDropdown] = useState(false);
   const [mentionSearch, setMentionSearch] = useState("");
   const [mentionCursorPos, setMentionCursorPos] = useState(0);
   const [editingField, setEditingField] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -38,29 +55,38 @@ export default function Tickets() {
     }
   }, []);
 
-  const [createForm, setCreateForm] = useState({
+  const [createForm, setCreateForm] = useState<{
+    subject: string;
+    customer_name: string;
+    customer_phone: string;
+    customer_email: string;
+    channel: CreateTicketRequest["channel"];
+    department_id: number | undefined;
+    priority: CreateTicketRequest["priority"];
+    description: string;
+  }>({
     subject: "",
     customer_name: "",
     customer_phone: "",
     customer_email: "",
-    channel: "whatsapp" as string,
-    department_id: undefined as number | undefined,
-    priority: "normal" as string,
+    channel: "whatsapp",
+    department_id: undefined,
+    priority: "normal",
     description: "",
   });
 
   const sentimentMutation = useMutation({
-    mutationFn: (data: { text: string; ticket_id: number }) => apiFetch("/ai/sentiment", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: (data: { text: string; ticket_id: number }) => apiFetch<SentimentResult>("/ai/sentiment", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: (data) => setSentimentData(data),
   });
 
   const suggestReplyMutation = useMutation({
-    mutationFn: (data: { ticket_id: number }) => apiFetch("/ai/suggest-reply", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: (data: { ticket_id: number }) => apiFetch<SuggestedReplyResult>("/ai/suggest-reply", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: (data) => setSuggestedReply(data),
   });
 
   const summarizeMutation = useMutation({
-    mutationFn: (data: { ticket_id: number }) => apiFetch("/ai/summarize", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: (data: { ticket_id: number }) => apiFetch<SummaryResult>("/ai/summarize", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: (data) => setSummary(data.summary),
   });
 
@@ -76,29 +102,32 @@ export default function Tickets() {
   const { data: departmentsData } = useListDepartments();
   const { data: usersData } = useListUsers();
 
-  const departments = (departmentsData as any)?.departments || departmentsData || [];
-  const usersList = (usersData as any)?.users || usersData || [];
+  const departments: Department[] = Array.isArray(departmentsData) ? departmentsData : (departmentsData as { departments?: Department[] })?.departments || [];
+  const usersList: User[] = Array.isArray(usersData) ? usersData : (usersData as { users?: User[] })?.users || [];
 
-  const selectedTicket = data?.tickets?.find(t => t.id === selectedTicketId);
+  const selectedTicket = data?.tickets?.find((t: Ticket) => t.id === selectedTicketId);
 
   const { data: ticketNotes, refetch: refetchNotes } = useQuery({
     queryKey: ["ticket-notes", selectedTicketId],
-    queryFn: () => apiFetch(`/tickets/${selectedTicketId}/notes`),
+    queryFn: () => apiFetch<Note[]>(`/tickets/${selectedTicketId}/notes`),
     enabled: !!selectedTicketId,
   });
 
   const { data: mentionUsers } = useQuery({
     queryKey: ["users-mention"],
-    queryFn: () => apiFetch("/users"),
+    queryFn: () => apiFetch<User[] | { users: User[] }>("/users"),
     enabled: showMentionDropdown,
   });
 
   const addNoteMutation = useMutation({
     mutationFn: (data: { content: string; type: string }) =>
-      apiFetch(`/tickets/${selectedTicketId}/notes`, { method: "POST", body: JSON.stringify(data) }),
+      apiFetch<Note>(`/tickets/${selectedTicketId}/notes`, { method: "POST", body: JSON.stringify(data) }),
     onSuccess: () => {
       setNoteText("");
       refetchNotes();
+    },
+    onError: () => {
+      setActionError("فشل إضافة الملاحظة");
     },
   });
 
@@ -112,43 +141,58 @@ export default function Tickets() {
 
   const handleStatusChange = async (status: string) => {
     if (!selectedTicketId) return;
-    await updateStatusMutation.mutateAsync({
-      id: selectedTicketId,
-      data: { status: status as any }
-    });
-    refetch();
+    try {
+      setActionError(null);
+      await updateStatusMutation.mutateAsync({
+        id: selectedTicketId,
+        data: { status: status as UpdateTicketRequest["status"] }
+      });
+      refetch();
+    } catch {
+      setActionError("فشل تحديث حالة التذكرة");
+    }
   };
 
   const handleCreateTicket = async () => {
     if (!createForm.subject || !createForm.customer_name) return;
-    await createTicketMutation.mutateAsync({
-      data: {
-        subject: createForm.subject,
-        customer_name: createForm.customer_name,
-        customer_phone: createForm.customer_phone || undefined,
-        customer_email: createForm.customer_email || undefined,
-        channel: createForm.channel as any,
-        department_id: createForm.department_id,
-        priority: createForm.priority as any,
-        description: createForm.description || undefined,
-      }
-    });
-    setShowCreateModal(false);
-    setCreateForm({
-      subject: "", customer_name: "", customer_phone: "", customer_email: "",
-      channel: "whatsapp", department_id: undefined, priority: "normal", description: "",
-    });
-    refetch();
+    try {
+      setActionError(null);
+      await createTicketMutation.mutateAsync({
+        data: {
+          subject: createForm.subject,
+          customer_name: createForm.customer_name,
+          customer_phone: createForm.customer_phone || undefined,
+          customer_email: createForm.customer_email || undefined,
+          channel: createForm.channel,
+          department_id: createForm.department_id,
+          priority: createForm.priority,
+          description: createForm.description || undefined,
+        }
+      });
+      setShowCreateModal(false);
+      setCreateForm({
+        subject: "", customer_name: "", customer_phone: "", customer_email: "",
+        channel: "whatsapp", department_id: undefined, priority: "normal", description: "",
+      });
+      refetch();
+    } catch {
+      setActionError("فشل إنشاء التذكرة");
+    }
   };
 
-  const handleUpdateField = async (field: string, value: any) => {
+  const handleUpdateField = async (field: keyof UpdateTicketRequest, value: UpdateTicketRequest[keyof UpdateTicketRequest]) => {
     if (!selectedTicketId) return;
-    await updateTicketMutation.mutateAsync({
-      id: selectedTicketId,
-      data: { [field]: value } as any,
-    });
-    refetch();
-    setEditingField(null);
+    try {
+      setActionError(null);
+      await updateTicketMutation.mutateAsync({
+        id: selectedTicketId,
+        data: { [field]: value } as UpdateTicketRequest,
+      });
+      refetch();
+      setEditingField(null);
+    } catch {
+      setActionError("فشل تحديث الحقل");
+    }
   };
 
   const toggleSelectTicket = (id: number, e: React.MouseEvent) => {
@@ -166,26 +210,31 @@ export default function Tickets() {
     if (selectedIds.size === data.tickets.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(data.tickets.map(t => t.id)));
+      setSelectedIds(new Set(data.tickets.map((t: Ticket) => t.id)));
     }
   };
 
   const handleBulkAction = async () => {
     if (selectedIds.size === 0 || !bulkAction) return;
-    const ids = Array.from(selectedIds);
-    for (const id of ids) {
-      if (bulkAction === "close") {
-        await updateStatusMutation.mutateAsync({ id, data: { status: "closed" as any } });
-      } else if (bulkAction === "open" || bulkAction === "progress" || bulkAction === "waiting") {
-        await updateStatusMutation.mutateAsync({ id, data: { status: bulkAction as any } });
-      } else if (bulkAction === "assign" && bulkAssignUser) {
-        await updateTicketMutation.mutateAsync({ id, data: { assigned_to: bulkAssignUser } as any });
+    try {
+      setActionError(null);
+      const ids = Array.from(selectedIds);
+      for (const id of ids) {
+        if (bulkAction === "close") {
+          await updateStatusMutation.mutateAsync({ id, data: { status: "closed" } });
+        } else if (bulkAction === "open" || bulkAction === "progress" || bulkAction === "waiting") {
+          await updateStatusMutation.mutateAsync({ id, data: { status: bulkAction as UpdateTicketRequest["status"] } });
+        } else if (bulkAction === "assign" && bulkAssignUser) {
+          await updateTicketMutation.mutateAsync({ id, data: { assigned_to: bulkAssignUser } });
+        }
       }
+      setSelectedIds(new Set());
+      setBulkAction("");
+      setBulkAssignUser(null);
+      refetch();
+    } catch {
+      setActionError("فشل تنفيذ الإجراء الجماعي");
     }
-    setSelectedIds(new Set());
-    setBulkAction("");
-    setBulkAssignUser(null);
-    refetch();
   };
 
   const handleNoteTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -195,7 +244,7 @@ export default function Tickets() {
     setMentionCursorPos(cursorPos);
 
     const textBeforeCursor = val.slice(0, cursorPos);
-    const atMatch = textBeforeCursor.match(/@(\S*)$/);
+    const atMatch = textBeforeCursor.match(/@([^\s]*)$/);
     if (atMatch) {
       setMentionSearch(atMatch[1]);
       setShowMentionDropdown(true);
@@ -216,7 +265,7 @@ export default function Tickets() {
 
   const handleSendNote = () => {
     if (!noteText.trim() || !selectedTicketId) return;
-    addNoteMutation.mutate({ content: noteText, type: noteTab });
+    addNoteMutation.mutate({ content: noteText, type: "internal" });
   };
 
   const navigateToInbox = (phone?: string | null) => {
@@ -227,15 +276,28 @@ export default function Tickets() {
     }
   };
 
-  const allMentionUsers = (mentionUsers as any)?.users || mentionUsers || [];
-  const filteredMentionUsers = allMentionUsers.filter((u: any) =>
+  const allMentionUsers: User[] = Array.isArray(mentionUsers) ? mentionUsers : (mentionUsers as { users?: User[] })?.users || [];
+  const filteredMentionUsers = allMentionUsers.filter((u: User) =>
     !mentionSearch || u.full_name?.includes(mentionSearch)
   );
 
-  const notesList: any[] = Array.isArray(ticketNotes) ? ticketNotes : (ticketNotes as any)?.notes || [];
+  const notesList: Note[] = Array.isArray(ticketNotes) ? ticketNotes : [];
 
   return (
     <div className="h-full flex flex-col relative -mx-4 md:-mx-6 lg:-mx-8 -my-4 md:-my-6 lg:-my-8">
+      <AnimatePresence>
+        {actionError && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-2 left-1/2 -translate-x-1/2 z-50 bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2"
+          >
+            {actionError}
+            <button onClick={() => setActionError(null)} className="hover:bg-red-600 rounded p-0.5"><X className="w-4 h-4" /></button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="px-4 md:px-6 lg:px-8 pt-4 md:pt-6 lg:pt-8 shrink-0 bg-background">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
@@ -279,7 +341,7 @@ export default function Tickets() {
                   className="text-sm px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white"
                 >
                   <option value="">اختر موظف...</option>
-                  {usersList.map((u: any) => (
+                  {usersList.map((u: User) => (
                     <option key={u.id} value={u.id}>{u.full_name}</option>
                   ))}
                 </select>
@@ -365,7 +427,7 @@ export default function Tickets() {
                   <tr>
                     <td colSpan={6} className="text-center py-12 text-slate-500 font-medium">لا توجد تذاكر متطابقة</td>
                   </tr>
-                ) : data?.tickets?.map((ticket, i) => (
+                ) : data?.tickets?.map((ticket: Ticket, i: number) => (
                   <motion.tr 
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -511,7 +573,7 @@ export default function Tickets() {
                         <label className="text-xs text-slate-500 mb-1 block">الأولوية</label>
                         <select
                           value={selectedTicket.priority}
-                          onChange={(e) => handleUpdateField("priority", e.target.value)}
+                          onChange={(e) => handleUpdateField("priority", e.target.value as UpdateTicketRequest["priority"])}
                           className="w-full text-sm px-2 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none cursor-pointer"
                         >
                           <option value="low">منخفضة</option>
@@ -528,7 +590,7 @@ export default function Tickets() {
                           className="w-full text-sm px-2 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none cursor-pointer"
                         >
                           <option value="">بدون قسم</option>
-                          {departments.map((d: any) => (
+                          {departments.map((d: Department) => (
                             <option key={d.id} value={d.id}>{d.name}</option>
                           ))}
                         </select>
@@ -541,7 +603,7 @@ export default function Tickets() {
                           className="w-full text-sm px-2 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none cursor-pointer"
                         >
                           <option value="">غير معين</option>
-                          {usersList.map((u: any) => (
+                          {usersList.map((u: User) => (
                             <option key={u.id} value={u.id}>{u.full_name}</option>
                           ))}
                         </select>
@@ -564,7 +626,7 @@ export default function Tickets() {
                       </div>
                     ) : (
                       <div className="space-y-3 max-h-64 overflow-y-auto">
-                        {notesList.slice().reverse().map((note: any) => (
+                        {notesList.slice().reverse().map((note: Note) => (
                           <div key={note.id} className={cn(
                             "p-3 rounded-xl border text-sm",
                             note.type === "internal"
@@ -697,7 +759,7 @@ export default function Tickets() {
                             exit={{ opacity: 0, y: 5 }}
                             className="absolute bottom-full mb-1 start-3 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 max-h-40 overflow-y-auto"
                           >
-                            {filteredMentionUsers.slice(0, 8).map((u: any) => (
+                            {filteredMentionUsers.slice(0, 8).map((u: User) => (
                               <button
                                 key={u.id}
                                 onClick={() => insertMention(u.full_name)}
@@ -800,7 +862,7 @@ export default function Tickets() {
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">القناة</label>
                     <select
                       value={createForm.channel}
-                      onChange={e => setCreateForm(prev => ({ ...prev, channel: e.target.value }))}
+                      onChange={e => setCreateForm(prev => ({ ...prev, channel: e.target.value as CreateTicketRequest["channel"] }))}
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white text-sm"
                     >
                       <option value="whatsapp">واتساب</option>
@@ -820,7 +882,7 @@ export default function Tickets() {
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white text-sm"
                     >
                       <option value="">بدون قسم</option>
-                      {departments.map((d: any) => (
+                      {departments.map((d: Department) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
@@ -829,7 +891,7 @@ export default function Tickets() {
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الأولوية</label>
                     <select
                       value={createForm.priority}
-                      onChange={e => setCreateForm(prev => ({ ...prev, priority: e.target.value }))}
+                      onChange={e => setCreateForm(prev => ({ ...prev, priority: e.target.value as CreateTicketRequest["priority"] }))}
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white text-sm"
                     >
                       <option value="low">منخفضة</option>

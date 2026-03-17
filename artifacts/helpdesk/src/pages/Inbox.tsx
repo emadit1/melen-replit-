@@ -1,13 +1,34 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useListWaMessages } from "@workspace/api-client-react";
 import { Search, Send, Paperclip, CheckCircle2, UserCircle, MoreVertical, MessageCircle, Clock, Check, CheckCheck, Smile, Plus, Lock, ArrowRight, Ticket as TicketIcon, UserCog, Briefcase } from "lucide-react";
 import { formatRelativeTime, cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLocation } from "wouter";
 
 export default function Inbox() {
   const { data: conversations, isLoading } = useListWaMessages();
   const [selectedConv, setSelectedConv] = useState<string | null>(null);
   const [msgText, setMsgText] = useState("");
+  const [pendingPhone, setPendingPhone] = useState<string | null>(null);
+  const [location] = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const phone = params.get("phone");
+    if (phone) {
+      setPendingPhone(phone);
+    }
+  }, [location]);
+
+  useEffect(() => {
+    if (pendingPhone && conversations && conversations.length > 0) {
+      const match = conversations.find(c => c.phone === pendingPhone || c.phone?.includes(pendingPhone));
+      if (match) {
+        setSelectedConv(match.phone);
+      }
+      setPendingPhone(null);
+    }
+  }, [pendingPhone, conversations]);
 
   const selectedData = conversations?.find(c => c.phone === selectedConv);
 

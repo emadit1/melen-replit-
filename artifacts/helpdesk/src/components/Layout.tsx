@@ -94,7 +94,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setShowNotifications(false);
     if (notif.ticket_id) {
       navigate(`/tickets?selected=${notif.ticket_id}`);
-    } else if (notif.type === "conversation") {
+    } else if (notif.type === "conversation" || notif.type === "whatsapp") {
       navigate("/inbox");
     }
   };
@@ -279,16 +279,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                                     <p className="text-[10px] text-slate-400 mt-1">{new Date(notif.created_at).toLocaleString("ar-SA", { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</p>
                                   )}
                                 </div>
-                              {!notif.read && <span className="w-2 h-2 bg-primary rounded-full mt-2 shrink-0"></span>}
-                            </div>
-                          );
-                        })
-                      ) : (
-                        <div className="p-8 text-center">
-                          <CheckCircle2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-                          <p className="text-sm text-slate-500 font-medium">لا توجد إشعارات جديدة</p>
-                        </div>
-                      )}
+                                {!notif.read && <span className="w-2 h-2 bg-primary rounded-full mt-2 shrink-0"></span>}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="p-8 text-center">
+                            <CheckCircle2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                            <p className="text-sm text-slate-500 font-medium">لا توجد إشعارات جديدة</p>
+                          </div>
+                        )}
                       </div>
                     </motion.div>
                   </>
