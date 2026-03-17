@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2 } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2, Upload, X, Pipette } from "lucide-react";
 import { useGetSettings, useUpdateSettings, useSendWaTestMessage } from "@workspace/api-client-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTour } from "@/context/TourContext";
+import { apiFetch } from "@/lib/api";
 
 type TabId = "general" | "brand" | "hours" | "whatsapp" | "canned" | "security";
 
@@ -32,6 +33,7 @@ export default function Settings() {
 
   const [brandName, setBrandName] = useState("");
   const [brandColor, setBrandColor] = useState("#E85C36");
+  const [brandLogo, setBrandLogo] = useState("");
   const [businessStart, setBusinessStart] = useState("09:00");
   const [businessEnd, setBusinessEnd] = useState("17:00");
   const [businessDays, setBusinessDays] = useState<number[]>([0, 1, 2, 3, 4]);
@@ -50,10 +52,13 @@ export default function Settings() {
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [testError, setTestError] = useState("");
 
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (settings) {
       setBrandName(settings.brand_name || "");
       setBrandColor(settings.brand_color || "#E85C36");
+      setBrandLogo(settings.brand_logo || "");
       setBusinessStart(settings.business_hours_start || "09:00");
       setBusinessEnd(settings.business_hours_end || "17:00");
       setBusinessDays(settings.business_days || [0, 1, 2, 3, 4]);
@@ -86,6 +91,7 @@ export default function Settings() {
       } else if (activeTab === "brand") {
         payload.brand_name = brandName;
         payload.brand_color = brandColor;
+        payload.brand_logo = brandLogo;
       } else if (activeTab === "hours") {
         payload.business_hours_start = businessStart;
         payload.business_hours_end = businessEnd;
@@ -125,12 +131,28 @@ export default function Settings() {
     }
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      alert("حجم الملف أكبر من 2 ميجابايت");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === "string") {
+        setBrandLogo(ev.target.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const dayNames = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
   const toggleDay = (day: number) => {
     setBusinessDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
   };
 
-  const colorPresets = ["#E85C36", "#2563EB", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899"];
+  const colorPresets = ["#E85C36", "#2563EB", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#0EA5E9", "#14B8A6", "#DC2626", "#7C3AED"];
 
   if (isLoading) {
     return (
@@ -191,36 +213,84 @@ export default function Settings() {
               <section className="space-y-4">
                 <h4 className="font-bold text-slate-700 dark:text-slate-300 text-sm">شعار الشركة</h4>
                 <div className="flex items-center gap-6">
-                  <div className="w-24 h-24 rounded-2xl bg-slate-50 dark:bg-slate-900 border-2 border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-center">
-                    <span className="text-3xl font-black text-primary">م</span>
+                  <div className="w-32 h-32 rounded-2xl bg-slate-50 dark:bg-slate-900 border-2 border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden">
+                    {brandLogo ? (
+                      <img src={brandLogo} alt="شعار الشركة" className="w-full h-full object-contain p-2" />
+                    ) : (
+                      <span className="text-4xl font-black text-primary">{brandName?.charAt(0) || "م"}</span>
+                    )}
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <div className="flex gap-2">
-                      <button className="bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50 transition-colors shadow-sm">
-                        تغيير الشعار
+                      <input
+                        ref={logoInputRef}
+                        type="file"
+                        accept="image/png,image/svg+xml,image/jpeg,image/webp"
+                        onChange={handleLogoUpload}
+                        className="hidden"
+                      />
+                      <button
+                        onClick={() => logoInputRef.current?.click()}
+                        className="bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-white px-4 py-2.5 rounded-lg text-sm font-bold hover:bg-slate-50 transition-colors shadow-sm flex items-center gap-2"
+                      >
+                        <Upload className="w-4 h-4" />
+                        رفع شعار
                       </button>
-                      <button className="text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
-                        إزالة
-                      </button>
+                      {brandLogo && (
+                        <button
+                          onClick={() => setBrandLogo("")}
+                          className="text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2.5 rounded-lg text-sm font-bold transition-colors flex items-center gap-2"
+                        >
+                          <X className="w-4 h-4" />
+                          إزالة
+                        </button>
+                      )}
                     </div>
-                    <p className="text-xs text-slate-500">يُفضل صورة بخلفية شفافة بصيغة PNG أو SVG بحجم 512x512 بكسل.</p>
+                    <p className="text-xs text-slate-500">يُفضل صورة بخلفية شفافة بصيغة PNG أو SVG أو WebP. الحد الأقصى 2 ميجابايت.</p>
                   </div>
                 </div>
               </section>
 
               <section className="space-y-4">
                 <h4 className="font-bold text-slate-700 dark:text-slate-300 text-sm">اللون الرئيسي</h4>
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl shadow-lg border-2 border-white dark:border-slate-800" style={{ backgroundColor: brandColor }}></div>
-                  <div className="flex gap-2">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <div className="relative group">
+                    <div className="w-14 h-14 rounded-xl shadow-lg border-2 border-white dark:border-slate-800 cursor-pointer overflow-hidden" style={{ backgroundColor: brandColor }}>
+                      <input
+                        type="color"
+                        value={brandColor}
+                        onChange={(e) => setBrandColor(e.target.value)}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        title="اختر لوناً مخصصاً"
+                      />
+                    </div>
+                    <div className="absolute -bottom-1 -end-1 w-5 h-5 bg-white dark:bg-slate-700 rounded-full border border-slate-200 dark:border-slate-600 flex items-center justify-center shadow-sm pointer-events-none">
+                      <Pipette className="w-3 h-3 text-slate-500" />
+                    </div>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
                     {colorPresets.map(color => (
                       <button
                         key={color}
                         onClick={() => setBrandColor(color)}
-                        className={`w-8 h-8 rounded-full border-2 hover:scale-110 transition-transform ${brandColor === color ? "border-slate-800 dark:border-white scale-110" : "border-transparent"}`}
+                        className={`w-9 h-9 rounded-full border-2 hover:scale-110 transition-transform ${brandColor === color ? "border-slate-800 dark:border-white scale-110 ring-2 ring-offset-2 ring-slate-400" : "border-transparent"}`}
                         style={{ backgroundColor: color }}
+                        title={color}
                       />
                     ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={brandColor}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (/^#[0-9A-Fa-f]{0,6}$/.test(v)) setBrandColor(v);
+                      }}
+                      className="w-28 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm font-mono text-center focus:ring-2 focus:ring-primary/20 outline-none text-slate-800 dark:text-white"
+                      dir="ltr"
+                      placeholder="#E85C36"
+                    />
                   </div>
                 </div>
               </section>
