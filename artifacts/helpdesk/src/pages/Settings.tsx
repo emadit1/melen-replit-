@@ -85,7 +85,7 @@ export default function Settings() {
   const handleSave = async () => {
     setSaveStatus("saving");
     try {
-      const payload: Record<string, any> = {};
+      const payload: Record<string, string | number | number[] | boolean> = {};
       if (activeTab === "general") {
         payload.sla_default_hours = slaHours;
       } else if (activeTab === "brand") {
@@ -124,9 +124,9 @@ export default function Settings() {
       await testMessageMutation.mutateAsync();
       setTestStatus("sent");
       setTimeout(() => setTestStatus("idle"), 3000);
-    } catch (e: any) {
+    } catch (e) {
       setTestStatus("error");
-      setTestError(e?.message || "فشل إرسال الرسالة التجريبية");
+      setTestError(e instanceof Error ? e.message : "فشل إرسال الرسالة التجريبية");
       setTimeout(() => setTestStatus("idle"), 5000);
     }
   };
