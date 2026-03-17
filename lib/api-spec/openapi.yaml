@@ -2021,6 +2021,9 @@ components:
         wa_test_phone:
           type: string
           nullable: true
+        company_info:
+          type: string
+          nullable: true
         updated_at:
           type: string
           format: date-time
@@ -2055,6 +2058,8 @@ components:
         wa_access_token:
           type: string
         wa_test_phone:
+          type: string
+        company_info:
           type: string
 
     Attachment:

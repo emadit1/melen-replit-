@@ -18,4 +18,7 @@ export interface UpdateSettingsRequest {
   session_timeout_supervisor?: number;
   wa_phone_number_id?: string;
   wa_verify_token?: string;
+  wa_access_token?: string;
+  wa_test_phone?: string;
+  company_info?: string;
 }
