@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useGetSettings } from "@workspace/api-client-react";
@@ -209,7 +210,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
 
-            <div className="relative">
+            <div>
               <button 
                 onClick={(e) => { e.stopPropagation(); setShowNotifications(!showNotifications); }}
                 className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors relative"
@@ -222,22 +223,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               
-              <AnimatePresence>
-                {showNotifications && (
-                  <>
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="fixed inset-0 z-[49]"
-                      onClick={() => setShowNotifications(false)}
-                    />
-                    <motion.div 
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute top-12 end-0 w-96 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-[50]"
-                    >
+              {showNotifications && createPortal(
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="fixed inset-0 z-[49]"
+                    onClick={() => setShowNotifications(false)}
+                  />
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    className="fixed top-20 end-4 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-[50]"
+                  >
                       <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                         <h3 className="font-bold text-slate-800 dark:text-white">الإشعارات</h3>
                         {unreadCount > 0 && (
@@ -291,9 +289,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         )}
                       </div>
                     </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
+                </>,
+                document.body
+              )}
             </div>
 
             <button 
