@@ -407,14 +407,14 @@ export default function Dashboard() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50"
+              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60]"
               onClick={() => setShowConfig(false)}
             />
             <motion.div
               initial={{ opacity: 0, x: -300 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -300 }}
-              className="fixed top-0 start-0 h-full w-[380px] max-w-[90vw] bg-white dark:bg-slate-800 z-50 shadow-2xl flex flex-col"
+              className="fixed top-0 start-0 h-full w-[380px] max-w-[90vw] bg-white dark:bg-slate-800 z-[61] shadow-2xl flex flex-col"
             >
               <div className="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
                 <h3 className="text-lg font-bold text-slate-800 dark:text-white">تخصيص لوحة المعلومات</h3>
