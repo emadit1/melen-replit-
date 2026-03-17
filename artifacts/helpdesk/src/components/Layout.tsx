@@ -339,13 +339,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <>
             <motion.div 
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-sm"
+              className="fixed inset-0 bg-black/60 z-[30] lg:hidden backdrop-blur-sm"
               onClick={() => setMobileMenuOpen(false)}
             />
             <motion.aside 
               initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
               transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-              className="fixed inset-y-0 start-0 w-72 bg-[#111827] z-50 flex flex-col shadow-2xl lg:hidden"
+              className="fixed inset-y-0 start-0 w-72 bg-[#111827] z-[31] flex flex-col shadow-2xl lg:hidden"
             >
               <div className="p-6 flex items-center justify-between border-b border-white/10">
                 <div className="flex items-center gap-3">
