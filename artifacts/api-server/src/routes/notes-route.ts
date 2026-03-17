@@ -48,16 +48,24 @@ router.post("/tickets/:ticketId/notes", authOrApiKey("notes:write"), async (req,
       type: body.type,
     }).returning();
 
-    const mentionRegex = /@(\S+)/g;
-    let match;
-    while ((match = mentionRegex.exec(body.content)) !== null) {
-      const mentionedName = match[1];
-      const mentionedUsers = await db
-        .select()
-        .from(users)
-        .where(and(eq(users.company_id, companyId), eq(users.full_name, mentionedName)));
+    const allCompanyUsers = await db
+      .select({ id: users.id, full_name: users.full_name })
+      .from(users)
+      .where(eq(users.company_id, companyId));
 
-      for (const mu of mentionedUsers) {
+    const sortedUsers = [...allCompanyUsers].sort((a, b) => b.full_name.length - a.full_name.length);
+    const mentionedUserIds = new Set<number>();
+    let remaining = body.content;
+    for (const u of sortedUsers) {
+      const mention = `@${u.full_name}`;
+      if (remaining.includes(mention)) {
+        mentionedUserIds.add(u.id);
+        remaining = remaining.split(mention).join('');
+      }
+    }
+
+    {
+      for (const mu of allCompanyUsers.filter(u => mentionedUserIds.has(u.id))) {
         await db.insert(notifications).values({
           company_id: companyId,
           user_id: mu.id,
