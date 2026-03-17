@@ -306,7 +306,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 relative">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 relative pb-20 lg:pb-12">
           <AnimatePresence mode="wait">
             <motion.div
               key={location}
