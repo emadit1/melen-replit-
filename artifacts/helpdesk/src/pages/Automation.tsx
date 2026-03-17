@@ -137,7 +137,12 @@ export default function Automation() {
     mutationFn: () => apiFetch("/automation/run", { method: "POST" }),
   });
 
-  const rules = rulesData?.rules || [];
+  const rawRules = rulesData?.rules || [];
+  const rules = [...rawRules].sort((a: any, b: any) => {
+    const dateA = new Date(a.created_at || 0).getTime();
+    const dateB = new Date(b.created_at || 0).getTime();
+    return dateA - dateB;
+  });
   const templates = templatesData?.templates || [];
 
   function closeEditor() {
