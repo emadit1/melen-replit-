@@ -229,14 +229,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      className="fixed inset-0 z-40"
+                      className="fixed inset-0 z-[49]"
                       onClick={() => setShowNotifications(false)}
                     />
                     <motion.div 
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute top-12 end-0 w-96 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-50"
+                      className="absolute top-12 end-0 w-96 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-[50]"
                     >
                       <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                         <h3 className="font-bold text-slate-800 dark:text-white">الإشعارات</h3>
