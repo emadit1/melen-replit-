@@ -1,11 +1,20 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { db } from "@workspace/db";
 import { tickets, notes, companies, settings } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 
+const widgetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { message: "عدد المحاولات تجاوز الحد المسموح" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const router = Router();
 
-router.post("/widget/init", async (req, res) => {
+router.post("/widget/init", widgetLimiter, async (req, res) => {
   try {
     const { company_slug, customer_name, customer_phone, customer_email, subject } = req.body;
 
@@ -59,7 +68,7 @@ router.post("/widget/init", async (req, res) => {
   }
 });
 
-router.post("/widget/message", async (req, res) => {
+router.post("/widget/message", widgetLimiter, async (req, res) => {
   try {
     const { ticket_id, content, customer_phone, company_slug } = req.body;
 
@@ -197,7 +206,7 @@ router.get("/widget/embed.js", (req, res) => {
   link.rel = "stylesheet";
   document.head.appendChild(link);
 
-  var state = { open:false, started:false, ticketId:null, phone:null, color:"#E85C36", name:"", messages:[], pollTimer:null };
+  var state = { open:false, started:false, ticketId:null, phone:null, color:"#E85C36", name:"", logo:null, messages:[], pollTimer:null };
 
   var btn = document.createElement("button");
   btn.id = "melen-widget-btn";
@@ -211,6 +220,7 @@ router.get("/widget/embed.js", (req, res) => {
   fetch(apiBase + "/widget/config/" + company).then(function(r){return r.json()}).then(function(cfg) {
     state.color = cfg.color || "#E85C36";
     state.name = cfg.company_name || "";
+    state.logo = cfg.logo || null;
     btn.style.background = state.color;
     render();
   }).catch(function(){render()});
@@ -224,7 +234,8 @@ router.get("/widget/embed.js", (req, res) => {
   function render() {
     panel.style.setProperty("--mw-color", state.color);
     if (!state.started) {
-      panel.innerHTML = '<div class="mw-header" style="background:'+state.color+'"><div class="mw-header-logo">M</div><div><h3>'+(state.name||"الدعم الفني")+'</h3><p>كيف نقدر نساعدك؟</p></div></div><div class="mw-form" dir="rtl"><label>رقم الجوال</label><input id="mw-phone" type="tel" placeholder="05xxxxxxxx" dir="ltr"><label>الاسم (اختياري)</label><input id="mw-name" placeholder="اسمك"><button id="mw-start" style="background:'+state.color+'">ابدأ المحادثة</button></div>';
+      var logoHtml = state.logo ? '<img src="'+state.logo+'" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">' : (state.name ? state.name.charAt(0).toUpperCase() : 'M');
+      panel.innerHTML = '<div class="mw-header" style="background:'+state.color+'"><div class="mw-header-logo">'+logoHtml+'</div><div><h3>'+(state.name||"الدعم الفني")+'</h3><p>كيف نقدر نساعدك؟</p></div></div><div class="mw-form" dir="rtl"><label>رقم الجوال</label><input id="mw-phone" type="tel" placeholder="05xxxxxxxx" dir="ltr"><label>الاسم (اختياري)</label><input id="mw-name" placeholder="اسمك"><button id="mw-start" style="background:'+state.color+'">ابدأ المحادثة</button></div>';
       document.getElementById("mw-start").onclick = startChat;
     } else {
       renderChat();
@@ -252,7 +263,8 @@ router.get("/widget/embed.js", (req, res) => {
       var isCustomer = m.author_name === state.phone;
       return '<div class="mw-msg '+(isCustomer?"customer":"agent")+'" style="'+(isCustomer?"background:"+state.color:"")+'">'+escapeHtml(m.content)+'</div>';
     }).join("");
-    panel.innerHTML = '<div class="mw-header" style="background:'+state.color+'"><div class="mw-header-logo">M</div><div><h3>'+(state.name||"الدعم الفني")+'</h3><p>محادثة #'+state.ticketId+'</p></div></div><div class="mw-body" id="mw-msgs" dir="rtl">'+(msgs||'<div class="mw-empty">ابدأ بكتابة رسالتك</div>')+'</div><div class="mw-input-wrap" dir="rtl"><input id="mw-input" placeholder="اكتب رسالتك..." /><button id="mw-send" style="background:'+state.color+'">إرسال</button></div>';
+    var chatLogo = state.logo ? '<img src="'+state.logo+'" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">' : (state.name ? state.name.charAt(0).toUpperCase() : 'M');
+    panel.innerHTML = '<div class="mw-header" style="background:'+state.color+'"><div class="mw-header-logo">'+chatLogo+'</div><div><h3>'+(state.name||"الدعم الفني")+'</h3><p>محادثة #'+state.ticketId+'</p></div></div><div class="mw-body" id="mw-msgs" dir="rtl">'+(msgs||'<div class="mw-empty">ابدأ بكتابة رسالتك</div>')+'</div><div class="mw-input-wrap" dir="rtl"><input id="mw-input" placeholder="اكتب رسالتك..." /><button id="mw-send" style="background:'+state.color+'">إرسال</button></div>';
     var body = document.getElementById("mw-msgs");
     if (body) body.scrollTop = body.scrollHeight;
     document.getElementById("mw-send").onclick = sendMsg;

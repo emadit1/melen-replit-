@@ -30,5 +30,6 @@ export const settings = pgTable("settings", {
   email_enabled: boolean("email_enabled").default(false),
   google_place_id: text("google_place_id"),
   salla_token: text("salla_token"),
+  round_robin_cursor: integer("round_robin_cursor").default(0),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

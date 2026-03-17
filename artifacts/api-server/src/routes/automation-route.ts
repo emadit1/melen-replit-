@@ -396,13 +396,22 @@ export async function runAutomationRules(companyId: number) {
         const agents = activeAgents.rows as unknown as UserRow[];
         if (agents.length > 0) {
           const ticketRows = unassigned.rows as unknown as TicketRow[];
+          const cursorResult = await db.execute(sql`
+            SELECT round_robin_cursor FROM settings WHERE company_id = ${companyId}
+          `);
+          let cursor = ((cursorResult.rows?.[0] as unknown as { round_robin_cursor: number | null })?.round_robin_cursor) || 0;
           for (let i = 0; i < ticketRows.length; i++) {
-            const agent = agents[i % agents.length];
+            const agentIndex = (cursor + i) % agents.length;
+            const agent = agents[agentIndex];
             await db.execute(sql`
               UPDATE tickets SET assigned_to = ${agent.id}, updated_at = NOW()
               WHERE id = ${ticketRows[i].id}
             `);
           }
+          const newCursor = (cursor + ticketRows.length) % agents.length;
+          await db.execute(sql`
+            UPDATE settings SET round_robin_cursor = ${newCursor} WHERE company_id = ${companyId}
+          `);
           results.push({ rule: rule.name, affected: ticketRows.length });
         } else {
           results.push({ rule: rule.name, affected: 0 });
