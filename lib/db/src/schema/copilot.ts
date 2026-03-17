@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean } from "drizzle-orm/pg-core";
 import { companies } from "./companies";
 import { users } from "./users";
 
@@ -7,6 +7,7 @@ export const copilotConversations = pgTable("copilot_conversations", {
   company_id: integer("company_id").notNull().references(() => companies.id),
   user_id: integer("user_id").notNull().references(() => users.id),
   title: text("title"),
+  is_pinned: boolean("is_pinned").default(false),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

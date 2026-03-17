@@ -88,6 +88,7 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
     if (body.email_enabled !== undefined) updateData.email_enabled = body.email_enabled;
     if (body.google_place_id !== undefined) updateData.google_place_id = body.google_place_id;
     if (body.salla_token !== undefined) updateData.salla_token = body.salla_token;
+    if (body.company_info !== undefined) updateData.company_info = typeof body.company_info === "string" ? body.company_info : JSON.stringify(body.company_info);
 
     const [updated] = await db
       .update(settings)

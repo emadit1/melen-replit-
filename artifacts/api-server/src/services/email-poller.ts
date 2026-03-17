@@ -196,27 +196,24 @@ async function createTicketFromEmail(companyId: number, email: ParsedEmail) {
     return;
   }
 
-  const maxResult = await db.execute(sql`
-    SELECT COALESCE(MAX(ticket_number), 0) as max FROM tickets WHERE company_id = ${companyId}
-  `);
-  const ticketNumber = ((maxResult.rows[0] as { max: number })?.max || 0) + 1;
-
   const [row] = await db.select().from(settings).where(eq(settings.company_id, companyId));
   const slaHours = row?.sla_default_hours || 24;
   const slaDeadline = new Date(Date.now() + slaHours * 60 * 60 * 1000);
 
-  const [ticket] = await db.insert(tickets).values({
-    company_id: companyId,
-    ticket_number: ticketNumber,
-    subject: email.subject,
-    customer_name: email.fromName,
-    customer_email: email.from,
-    channel: "email",
-    priority: "normal",
-    status: "open",
-    description: email.body.substring(0, 2000),
-    sla_deadline: slaDeadline,
-  }).returning();
+  const insertResult = await db.execute(sql`
+    INSERT INTO tickets (company_id, ticket_number, subject, customer_name, customer_email, channel, priority, status, description, sla_deadline)
+    SELECT ${companyId},
+      COALESCE(MAX(ticket_number), 0) + 1,
+      ${email.subject},
+      ${email.fromName},
+      ${email.from},
+      'email', 'normal', 'open',
+      ${email.body.substring(0, 2000)},
+      ${slaDeadline}
+    FROM tickets WHERE company_id = ${companyId}
+    RETURNING id, ticket_number
+  `);
+  const ticket = insertResult.rows[0] as unknown as { id: number; ticket_number: number };
 
   await db.insert(notes).values({
     company_id: companyId,
