@@ -45,6 +45,7 @@ export default function Dashboard() {
   const [showConfig, setShowConfig] = useState(false);
   const [localWidgets, setLocalWidgets] = useState<WidgetId[]>(DEFAULT_ORDER);
   const [configDirty, setConfigDirty] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const { data: dashConfig } = useQuery({
     queryKey: ["dashboard-config"],
@@ -389,10 +390,18 @@ export default function Dashboard() {
             <Settings2 className="w-5 h-5" />
           </button>
           <button
-            onClick={() => refetch()}
-            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300"
+            onClick={async () => {
+              setIsRefreshing(true);
+              try {
+                await refetch();
+              } finally {
+                setIsRefreshing(false);
+              }
+            }}
+            disabled={isRefreshing}
+            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <RefreshCw className="w-5 h-5" />
+            <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
