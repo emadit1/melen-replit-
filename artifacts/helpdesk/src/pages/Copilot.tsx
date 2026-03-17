@@ -133,16 +133,19 @@ export default function Copilot() {
     ];
 
     const suggestions: { icon: React.ElementType; text: string; color: string }[] = [];
-    const openCount = stats.open_tickets ?? 0;
+    const todayCount = stats.tickets_today ?? 0;
     const overdueCount = stats.overdue_tickets ?? 0;
+    const avgHours = stats.avg_resolution_hours ?? 0;
 
-    if (openCount > 0) {
-      suggestions.push({ icon: Ticket, text: `لدينا ${openCount} تذكرة مفتوحة - ما الأولوية؟`, color: "text-blue-500" });
+    if (todayCount > 0) {
+      suggestions.push({ icon: Ticket, text: `وصلتنا ${todayCount} تذكرة اليوم - ما الأولوية؟`, color: "text-blue-500" });
     }
     if (overdueCount > 0) {
       suggestions.push({ icon: AlertTriangle, text: `${overdueCount} تذاكر متأخرة عن SLA - ساعدني بالتعامل`, color: "text-red-500" });
     }
-    suggestions.push({ icon: TrendingUp, text: "حلل أداء الفريق اليوم واقترح تحسينات", color: "text-emerald-500" });
+    if (avgHours > 0) {
+      suggestions.push({ icon: TrendingUp, text: `متوسط وقت الحل ${avgHours.toFixed(1)} ساعة - كيف نحسّنه؟`, color: "text-emerald-500" });
+    }
     suggestions.push({ icon: Clock, text: "ساعدني في صياغة رد احترافي لعميل", color: "text-primary" });
 
     return suggestions;
@@ -235,16 +238,16 @@ export default function Copilot() {
                 {stats && (
                   <div className="flex gap-4 mb-8 flex-wrap justify-center">
                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
-                      <div className="text-2xl font-black text-primary">{stats.open_tickets ?? 0}</div>
-                      <div className="text-xs text-slate-500 font-bold mt-0.5">تذاكر مفتوحة</div>
+                      <div className="text-2xl font-black text-primary">{stats.tickets_today ?? 0}</div>
+                      <div className="text-xs text-slate-500 font-bold mt-0.5">تذاكر اليوم</div>
                     </div>
                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
                       <div className="text-2xl font-black text-red-500">{stats.overdue_tickets ?? 0}</div>
                       <div className="text-xs text-slate-500 font-bold mt-0.5">متأخرة عن SLA</div>
                     </div>
                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
-                      <div className="text-2xl font-black text-emerald-500">{stats.closed_tickets ?? 0}</div>
-                      <div className="text-xs text-slate-500 font-bold mt-0.5">مغلقة اليوم</div>
+                      <div className="text-2xl font-black text-emerald-500">{(stats.avg_resolution_hours ?? 0).toFixed(1)}</div>
+                      <div className="text-xs text-slate-500 font-bold mt-0.5">متوسط الحل (ساعة)</div>
                     </div>
                   </div>
                 )}

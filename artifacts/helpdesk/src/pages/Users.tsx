@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useListUsers, useUpdateUser, useDeleteUser, useCreateUser, useListDepartments } from "@workspace/api-client-react";
-import type { User, Department } from "@workspace/api-client-react";
+import type { User, Department, UpdateUserRequest, CreateUserRequest } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Search, MoreHorizontal, ShieldCheck, UserCog, Mail, Briefcase, ChevronDown, Edit, Trash, Lock, X, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -71,14 +71,14 @@ export default function Users() {
     if (!editingUser) return;
     setSaving(true);
     try {
-      const data: Record<string, unknown> = {
+      const data: UpdateUserRequest = {
         full_name: form.full_name,
         email: form.email,
         role: form.role,
         department_id: form.department_id,
       };
       if (form.password) data.password = form.password;
-      await updateMutation.mutateAsync({ id: editingUser.id, data: data as any });
+      await updateMutation.mutateAsync({ id: editingUser.id, data });
       await refetch();
       setEditModal(false);
     } catch (e) {
@@ -92,15 +92,14 @@ export default function Users() {
     if (!form.full_name || !form.email || !form.password) return;
     setSaving(true);
     try {
-      await createMutation.mutateAsync({
-        data: {
-          full_name: form.full_name,
-          email: form.email,
-          role: form.role,
-          department_id: form.department_id,
-          password: form.password,
-        } as any,
-      });
+      const createData: CreateUserRequest = {
+        full_name: form.full_name,
+        email: form.email,
+        role: form.role,
+        department_id: form.department_id,
+        password: form.password,
+      };
+      await createMutation.mutateAsync({ data: createData });
       await refetch();
       setCreateModal(false);
     } catch (e) {
@@ -122,7 +121,8 @@ export default function Users() {
 
   const handleToggleActive = async (user: User) => {
     try {
-      await updateMutation.mutateAsync({ id: user.id, data: { is_active: user.is_active === false ? true : false } as any });
+      const toggleData: UpdateUserRequest = { is_active: user.is_active === false ? true : false };
+      await updateMutation.mutateAsync({ id: user.id, data: toggleData });
       await refetch();
       setSelectedUserId(null);
     } catch {}
