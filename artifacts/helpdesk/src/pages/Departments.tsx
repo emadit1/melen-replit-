@@ -110,8 +110,6 @@ export default function Departments() {
                 key={dept.id}
                 className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm hover:shadow-md transition-all group relative"
               >
-                <div className="absolute top-0 end-0 w-24 h-24 bg-gradient-to-br from-slate-50 to-transparent dark:from-slate-700/50 rounded-full -translate-y-1/2 translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                
                 <div className="flex items-start justify-between mb-4 relative z-10">
                   <div 
                     className={cn("w-12 h-12 rounded-xl flex items-center justify-center text-white text-xl shadow-md", 
