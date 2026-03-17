@@ -260,7 +260,14 @@ export async function runAutomationRules(companyId: number) {
           SELECT t.id, t.ticket_number FROM tickets t
           WHERE t.company_id = ${companyId}
             AND t.status NOT IN ('closed', 'resolved')
-            AND t.updated_at < ${cutoff}
+            AND NOT EXISTS (
+              SELECT 1 FROM notes n
+              WHERE n.ticket_id = t.id
+                AND n.type = 'public'
+                AND n.author_id IS NULL
+                AND n.created_at > ${cutoff}
+            )
+            AND t.created_at < ${cutoff}
         `);
 
         for (const t of staleTickets.rows as unknown as TicketRow[]) {
