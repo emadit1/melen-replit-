@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useListWaMessages } from "@workspace/api-client-react";
-import { Search, Send, Paperclip, CheckCircle2, UserCircle, MoreVertical, MessageCircle, Clock, Check, CheckCheck, Smile, Plus, Lock } from "lucide-react";
+import { Search, Send, Paperclip, CheckCircle2, UserCircle, MoreVertical, MessageCircle, Clock, Check, CheckCheck, Smile, Plus, Lock, ArrowRight, Ticket as TicketIcon, UserCog, Briefcase } from "lucide-react";
 import { formatRelativeTime, cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -260,6 +260,3 @@ export default function Inbox() {
     </div>
   );
 }
-
-// Importing icons that were missed
-import { ArrowRight, Ticket as TicketIcon, UserCog, Briefcase } from "lucide-react";
