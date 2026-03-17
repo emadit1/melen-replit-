@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetSettings } from "@workspace/api-client-react";
+import { useGetSettings, useUpdateSettings } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { BookOpen, Plus, Search, Edit3, Trash2, Eye, EyeOff, X, Save, Building2, Phone, MapPin, Clock, RefreshCw, CheckCircle2, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -32,6 +32,7 @@ export default function KnowledgeBase() {
   const [activeTab, setActiveTab] = useState<"articles" | "company">("articles");
 
   const { data: settingsData } = useGetSettings();
+  const updateSettings = useUpdateSettings();
   const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
   const [companySaving, setCompanySaving] = useState(false);
   const [companySaved, setCompanySaved] = useState(false);
@@ -91,10 +92,7 @@ export default function KnowledgeBase() {
   const handleSaveCompanyInfo = async () => {
     setCompanySaving(true);
     try {
-      await apiFetch("/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ company_info: JSON.stringify(companyInfo) }),
-      });
+      await updateSettings.mutateAsync({ data: { company_info: JSON.stringify(companyInfo) } });
       setCompanySaved(true);
       setTimeout(() => setCompanySaved(false), 2000);
     } catch (e) {
