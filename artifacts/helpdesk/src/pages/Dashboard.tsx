@@ -382,14 +382,14 @@ export default function Dashboard() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowConfig(true)}
-            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md hover:border-primary/30 transition-all text-slate-600 dark:text-slate-300"
+            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300"
             title="تخصيص لوحة المعلومات"
           >
             <Settings2 className="w-5 h-5" />
           </button>
           <button
             onClick={() => refetch()}
-            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md hover:border-primary/30 transition-all text-slate-600 dark:text-slate-300"
+            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300"
           >
             <RefreshCw className="w-5 h-5" />
           </button>
