@@ -562,7 +562,7 @@ export default function Tickets() {
                         ) : (
                           <div
                             onClick={() => setEditingField("subject")}
-                            className="text-sm text-slate-800 dark:text-white bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-2 py-1 rounded cursor-pointer hover:border-primary/50 transition-colors truncate"
+                            className="text-sm text-slate-800 dark:text-white bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-2 py-1 rounded cursor-pointer transition-colors truncate"
                           >
                             {selectedTicket.subject}
                           </div>

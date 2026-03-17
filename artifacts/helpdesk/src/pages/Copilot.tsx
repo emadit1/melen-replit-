@@ -258,7 +258,7 @@ export default function Copilot() {
                       <button
                         key={q}
                         onClick={() => { setInput(q); inputRef.current?.focus(); }}
-                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary/30 hover:bg-primary/5 transition-colors font-medium"
+                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-primary/5 transition-colors font-medium"
                       >
                         {q}
                       </button>
@@ -268,7 +268,7 @@ export default function Copilot() {
                       <button
                         key={s.text}
                         onClick={() => { setInput(s.text); inputRef.current?.focus(); }}
-                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary/30 hover:bg-primary/5 transition-colors font-medium flex items-center gap-2"
+                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-primary/5 transition-colors font-medium flex items-center gap-2"
                       >
                         <s.icon className={`w-4 h-4 shrink-0 ${s.color}`} />
                         <span>{s.text}</span>
