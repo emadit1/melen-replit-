@@ -200,7 +200,7 @@ export default function Dashboard() {
                 <BarChart data={stats?.tickets_by_department || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <XAxis dataKey="department" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                  <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', backgroundColor: 'var(--color-card)', color: 'var(--color-foreground)' }} />
+                  <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', backgroundColor: 'var(--color-card)', color: 'var(--color-card-foreground)' }} />
                   <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                     {stats?.tickets_by_department?.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={pieColors[index % pieColors.length]} />
@@ -230,7 +230,7 @@ export default function Dashboard() {
                       <Cell key={`cell-${index}`} fill={pieColors[index % pieColors.length]} />
                     ))}
                   </Pie>
-                  <RechartsTooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', backgroundColor: 'var(--color-card)' }} />
+                  <RechartsTooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', backgroundColor: 'var(--color-card)', color: 'var(--color-card-foreground)' }} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex flex-wrap justify-center gap-3 mt-4">
@@ -277,7 +277,7 @@ export default function Dashboard() {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" strokeOpacity={0.5} />
                   <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={(v: string) => v?.slice(5)} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
-                  <RechartsTooltip contentStyle={{ borderRadius: "12px", border: "none", fontFamily: "Tajawal" }} />
+                  <RechartsTooltip contentStyle={{ borderRadius: "12px", border: "none", fontFamily: "Tajawal", backgroundColor: 'var(--color-card)', color: 'var(--color-card-foreground)' }} />
                   <Area type="monotone" dataKey="created" name="واردة" stroke="#E85C36" strokeWidth={2.5} fillOpacity={1} fill="url(#dCr)" />
                   <Area type="monotone" dataKey="resolved" name="محلولة" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#dRs)" />
                 </AreaChart>
