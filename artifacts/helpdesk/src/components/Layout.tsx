@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
 import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useGetSettings } from "@workspace/api-client-react";
 import type { Notification, Settings as SettingsType } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
+import { cn } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/utils";
 import { 
   LayoutDashboard, 
   Ticket, 
@@ -57,11 +59,12 @@ function getNotifIcon(type: string | undefined) {
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const [location, setLocation] = useLocation();
+  const [location, navigate] = useLocation();
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains("dark"));
+  const queryClient = useQueryClient();
 
   const { data: settingsData } = useGetSettings();
   const brandLogo = settingsData?.brand_logo || "";
@@ -90,7 +93,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
     setShowNotifications(false);
     if (notif.ticket_id) {
-      setLocation(`/tickets?open=${notif.ticket_id}`);
+      navigate(`/tickets?selected=${notif.ticket_id}`);
+    } else if (notif.type === "conversation") {
+      navigate("/inbox");
     }
   };
 
