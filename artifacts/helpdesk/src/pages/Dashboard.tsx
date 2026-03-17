@@ -401,8 +401,8 @@ export default function Dashboard() {
         {localWidgets.map(wId => renderWidget(wId))}
       </div>
 
-      <AnimatePresence>
-        {showConfig && createPortal(
+      {showConfig && createPortal(
+        <AnimatePresence>
           <>
             <motion.div
               initial={{ opacity: 0 }}
@@ -488,10 +488,10 @@ export default function Dashboard() {
                 </button>
               </div>
             </motion.div>
-          </>,
-          document.body
-        )}
-      </AnimatePresence>
+          </>
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }
