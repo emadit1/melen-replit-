@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { companies } from "./companies";
 import { departments } from "./departments";
 import { users } from "./users";
@@ -24,4 +24,6 @@ export const tickets = pgTable("tickets", {
   closed_at: timestamp("closed_at"),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex("tickets_company_ticket_number_idx").on(table.company_id, table.ticket_number),
+]);
