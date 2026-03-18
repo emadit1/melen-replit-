@@ -55,6 +55,7 @@ function getNotifIcon(type: string | undefined) {
     case "mention": return AtSign;
     case "sla_warning": case "sla_breach": return AlertCircle;
     case "assignment": return Users;
+    case "conversation": case "whatsapp": return MessageCircle;
     default: return Ticket;
   }
 }
@@ -210,7 +211,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
 
-            <div>
+            <div className="relative">
               <button 
                 onClick={(e) => { e.stopPropagation(); setShowNotifications(!showNotifications); }}
                 className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors relative"
@@ -223,75 +224,78 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               
-              {showNotifications && createPortal(
-                <>
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="fixed inset-0 z-[49]"
-                    onClick={() => setShowNotifications(false)}
-                  />
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    className="fixed top-20 end-4 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-[50]"
-                  >
-                    <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                      <h3 className="font-bold text-slate-800 dark:text-white">الإشعارات</h3>
-                      {unreadCount > 0 && (
-                        <button
-                          onClick={handleMarkAllRead}
-                          className="text-xs text-primary font-bold hover:underline"
-                        >
-                          تحديد الكل كمقروء
-                        </button>
-                      )}
-                    </div>
-                    <div className="max-h-80 overflow-y-auto">
-                      {notifList.length > 0 ? (
-                        notifList.map((notif) => {
-                          const Icon = getNotifIcon(notif.type);
-                          return (
-                            <div
-                              key={notif.id}
-                              onClick={() => handleNotifClick(notif)}
-                              className={cn(
-                                "p-3 mx-2 my-1 rounded-xl cursor-pointer transition-colors flex gap-3",
-                                notif.read
-                                  ? "hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                                  : "bg-primary/5 hover:bg-primary/10"
-                              )}
-                            >
-                              <div className={cn(
-                                "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-                                notif.type === "sla_warning" || notif.type === "sla_breach"
-                                  ? "bg-red-50 dark:bg-red-500/10"
-                                  : "bg-primary/10"
-                              )}>
-                                <Icon className={cn("w-4 h-4", notif.type === "sla_warning" || notif.type === "sla_breach" ? "text-red-500" : "text-primary")} />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className={cn("text-sm text-slate-800 dark:text-white", !notif.read && "font-bold")}>{notif.title}</p>
-                                <p className="text-xs text-slate-500 mt-0.5 truncate">{notif.body}</p>
-                                {notif.created_at && (
-                                  <p className="text-[10px] text-slate-400 mt-1">{new Date(notif.created_at).toLocaleString("ar-SA", { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</p>
+              <AnimatePresence>
+                {showNotifications && (
+                  <>
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="fixed inset-0 z-[49]"
+                      onClick={() => setShowNotifications(false)}
+                    />
+                    <motion.div 
+                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                      className="fixed top-20 end-4 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden z-[50]"
+                    >
+                      <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                        <h3 className="font-bold text-slate-800 dark:text-white">الإشعارات</h3>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={handleMarkAllRead}
+                            className="text-xs text-primary font-bold hover:underline"
+                          >
+                            تحديد الكل كمقروء
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-80 overflow-y-auto">
+                        {notifList.length > 0 ? (
+                          notifList.map((notif) => {
+                            const Icon = getNotifIcon(notif.type);
+                            return (
+                              <div
+                                key={notif.id}
+                                onClick={() => handleNotifClick(notif)}
+                                className={cn(
+                                  "p-3 mx-2 my-1 rounded-xl cursor-pointer transition-colors flex gap-3",
+                                  notif.read
+                                    ? "hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                                    : "bg-primary/5 hover:bg-primary/10"
                                 )}
+                              >
+                                <div className={cn(
+                                  "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
+                                  notif.type === "sla_warning" || notif.type === "sla_breach"
+                                    ? "bg-red-50 dark:bg-red-500/10"
+                                    : "bg-primary/10"
+                                )}>
+                                  <Icon className={cn("w-4 h-4", notif.type === "sla_warning" || notif.type === "sla_breach" ? "text-red-500" : "text-primary")} />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className={cn("text-sm text-slate-800 dark:text-white", !notif.read && "font-bold")}>{notif.title}</p>
+                                  <p className="text-xs text-slate-500 mt-0.5 truncate">{notif.body}</p>
+                                  {notif.created_at && (
+                                    <p className="text-[10px] text-slate-400 mt-1">{new Date(notif.created_at).toLocaleString("ar-SA", { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</p>
+                                  )}
+                                </div>
+                                {!notif.read && <span className="w-2 h-2 bg-primary rounded-full mt-2 shrink-0"></span>}
                               </div>
-                              {!notif.read && <span className="w-2 h-2 bg-primary rounded-full mt-2 shrink-0"></span>}
-                            </div>
-                          );
-                        })
-                      ) : (
-                        <div className="p-8 text-center">
-                          <CheckCircle2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-                          <p className="text-sm text-slate-500 font-medium">لا توجد إشعارات جديدة</p>
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
-                </>,
-                document.body
-              )}
+                            );
+                          })
+                        ) : (
+                          <div className="p-8 text-center">
+                            <CheckCircle2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                            <p className="text-sm text-slate-500 font-medium">لا توجد إشعارات جديدة</p>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
             </div>
 
             <button 
