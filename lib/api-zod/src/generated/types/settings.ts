@@ -19,5 +19,8 @@ export interface Settings {
   session_timeout_supervisor?: number | null;
   wa_phone_number_id?: string | null;
   wa_verify_token?: string | null;
+  wa_access_token_set?: boolean;
+  wa_test_phone?: string | null;
+  company_info?: string | null;
   updated_at?: Date;
 }

@@ -664,6 +664,13 @@ export const AssignWaConversationResponse = zod.object({
 });
 
 /**
+ * @summary Send a test WhatsApp message using saved settings
+ */
+export const SendWaTestMessageResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
  * @summary Verify WhatsApp webhook
  */
 export const VerifyWaWebhookQueryParams = zod.object({
@@ -699,6 +706,7 @@ export const GetSettingsResponse = zod.object({
   wa_verify_token: zod.string().nullish(),
   wa_access_token_set: zod.boolean().optional(),
   wa_test_phone: zod.string().nullish(),
+  company_info: zod.string().nullish(),
   updated_at: zod.date().optional(),
 });
 
@@ -719,6 +727,7 @@ export const UpdateSettingsBody = zod.object({
   wa_verify_token: zod.string().optional(),
   wa_access_token: zod.string().optional(),
   wa_test_phone: zod.string().optional(),
+  company_info: zod.string().optional(),
 });
 
 export const UpdateSettingsResponse = zod.object({
@@ -736,6 +745,7 @@ export const UpdateSettingsResponse = zod.object({
   wa_verify_token: zod.string().nullish(),
   wa_access_token_set: zod.boolean().optional(),
   wa_test_phone: zod.string().nullish(),
+  company_info: zod.string().nullish(),
   updated_at: zod.date().optional(),
 });
 
@@ -964,3 +974,394 @@ export const DeleteCannedResponseParams = zod.object({
 export const DeleteCannedResponseResponse = zod.object({
   message: zod.string(),
 });
+
+/**
+ * @summary List automation rules
+ */
+export const ListAutomationRulesResponseItem = zod.object({
+  id: zod.number().optional(),
+  company_id: zod.number().optional(),
+  name: zod.string().optional(),
+  trigger: zod.string().optional(),
+  conditions: zod.object({}).passthrough().optional(),
+  actions: zod.object({}).passthrough().optional(),
+  enabled: zod.boolean().optional(),
+  created_at: zod.date().optional(),
+});
+export const ListAutomationRulesResponse = zod.array(
+  ListAutomationRulesResponseItem,
+);
+
+/**
+ * @summary Create automation rule
+ */
+export const CreateAutomationRuleBody = zod.object({
+  name: zod.string(),
+  trigger: zod.string(),
+  conditions: zod.object({}).passthrough().optional(),
+  actions: zod.object({}).passthrough(),
+  enabled: zod.boolean().optional(),
+});
+
+/**
+ * @summary Update automation rule
+ */
+export const UpdateAutomationRuleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateAutomationRuleBody = zod.object({
+  name: zod.string(),
+  trigger: zod.string(),
+  conditions: zod.object({}).passthrough().optional(),
+  actions: zod.object({}).passthrough(),
+  enabled: zod.boolean().optional(),
+});
+
+export const UpdateAutomationRuleResponse = zod.object({
+  id: zod.number().optional(),
+  company_id: zod.number().optional(),
+  name: zod.string().optional(),
+  trigger: zod.string().optional(),
+  conditions: zod.object({}).passthrough().optional(),
+  actions: zod.object({}).passthrough().optional(),
+  enabled: zod.boolean().optional(),
+  created_at: zod.date().optional(),
+});
+
+/**
+ * @summary Delete automation rule
+ */
+export const DeleteAutomationRuleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteAutomationRuleResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary List built-in automation templates
+ */
+export const ListAutomationTemplatesResponseItem = zod.object({
+  id: zod.string().optional(),
+  name: zod.string().optional(),
+  name_ar: zod.string().optional(),
+  trigger: zod.string().optional(),
+  conditions: zod.object({}).passthrough().optional(),
+  actions: zod.object({}).passthrough().optional(),
+});
+export const ListAutomationTemplatesResponse = zod.array(
+  ListAutomationTemplatesResponseItem,
+);
+
+/**
+ * @summary Manually trigger automation rules
+ */
+export const RunAutomationResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get company branding for portal
+ */
+export const GetPortalBrandingParams = zod.object({
+  slug: zod.coerce.string(),
+});
+
+export const GetPortalBrandingResponse = zod.object({
+  name: zod.string().optional(),
+  logo: zod.string().nullish(),
+  color: zod.string().optional(),
+});
+
+/**
+ * @summary Lookup ticket by order/ticket number and phone
+ */
+export const PortalLookupBody = zod.object({
+  ticket_number: zod.string().optional(),
+  order_number: zod.string().optional(),
+  phone: zod.string(),
+  company_slug: zod.string(),
+});
+
+export const PortalLookupResponse = zod.object({
+  ticket: zod.object({}).passthrough().optional(),
+  branding: zod
+    .object({
+      name: zod.string().optional(),
+      logo: zod.string().nullish(),
+      color: zod.string().optional(),
+    })
+    .optional(),
+});
+
+/**
+ * @summary Submit reply from customer portal
+ */
+export const PortalReplyBody = zod.object({
+  ticket_id: zod.number(),
+  ticket_number: zod.number().optional(),
+  phone: zod.string(),
+  content: zod.string(),
+  company_slug: zod.string(),
+});
+
+/**
+ * @summary Upload file attachment from customer portal
+ */
+export const PortalUploadBody = zod.object({
+  ticket_id: zod.number(),
+  ticket_number: zod.number().optional(),
+  phone: zod.string(),
+  company_slug: zod.string(),
+  file_name: zod.string(),
+  file_url: zod.string(),
+  file_type: zod.string().optional(),
+});
+
+/**
+ * @summary Initialize chat widget session
+ */
+export const WidgetInitBody = zod.object({
+  company_slug: zod.string(),
+  name: zod.string().optional(),
+  email: zod.string().optional(),
+  phone: zod.string().optional(),
+  subject: zod.string().optional(),
+});
+
+export const WidgetInitResponse = zod.object({
+  ticket_id: zod.number().optional(),
+  ticket_number: zod.number().optional(),
+  session_token: zod.string().optional(),
+});
+
+/**
+ * @summary Send message from widget
+ */
+export const WidgetMessageBody = zod.object({
+  ticket_id: zod.number(),
+  content: zod.string(),
+  session_token: zod.string(),
+});
+
+export const WidgetMessageResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get widget messages for a ticket
+ */
+export const WidgetMessagesParams = zod.object({
+  ticketId: zod.coerce.number(),
+});
+
+export const WidgetMessagesResponseItem = zod.object({
+  id: zod.number().optional(),
+  content: zod.string().optional(),
+  author_name: zod.string().optional(),
+  type: zod.string().optional(),
+  created_at: zod.date().optional(),
+});
+export const WidgetMessagesResponse = zod.array(WidgetMessagesResponseItem);
+
+/**
+ * @summary Get widget configuration for a company
+ */
+export const WidgetConfigParams = zod.object({
+  slug: zod.coerce.string(),
+});
+
+export const WidgetConfigResponse = zod.object({
+  name: zod.string().optional(),
+  color: zod.string().optional(),
+  logo: zod.string().nullish(),
+});
+
+/**
+ * @summary List webhook configs
+ */
+export const ListWebhooksResponseItem = zod.object({
+  id: zod.number().optional(),
+  company_id: zod.number().optional(),
+  url: zod.string().optional(),
+  events: zod.array(zod.string()).optional(),
+  secret: zod.string().optional(),
+  enabled: zod.boolean().optional(),
+  created_at: zod.date().optional(),
+});
+export const ListWebhooksResponse = zod.array(ListWebhooksResponseItem);
+
+/**
+ * @summary Create webhook config
+ */
+export const CreateWebhookBody = zod.object({
+  url: zod.string(),
+  events: zod.array(zod.string()),
+  secret: zod.string().optional(),
+  enabled: zod.boolean().optional(),
+});
+
+/**
+ * @summary Update webhook config
+ */
+export const UpdateWebhookParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateWebhookBody = zod.object({
+  url: zod.string(),
+  events: zod.array(zod.string()),
+  secret: zod.string().optional(),
+  enabled: zod.boolean().optional(),
+});
+
+export const UpdateWebhookResponse = zod.object({
+  id: zod.number().optional(),
+  company_id: zod.number().optional(),
+  url: zod.string().optional(),
+  events: zod.array(zod.string()).optional(),
+  secret: zod.string().optional(),
+  enabled: zod.boolean().optional(),
+  created_at: zod.date().optional(),
+});
+
+/**
+ * @summary Delete webhook config
+ */
+export const DeleteWebhookParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteWebhookResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary List API keys
+ */
+export const ListApiKeysResponseItem = zod.object({
+  id: zod.number().optional(),
+  name: zod.string().optional(),
+  key_prefix: zod.string().optional(),
+  permissions: zod.array(zod.string()).optional(),
+  created_at: zod.date().optional(),
+});
+export const ListApiKeysResponse = zod.array(ListApiKeysResponseItem);
+
+/**
+ * @summary Create API key
+ */
+export const CreateApiKeyBody = zod.object({
+  name: zod.string(),
+  permissions: zod.array(zod.string()).optional(),
+});
+
+/**
+ * @summary Delete API key
+ */
+export const DeleteApiKeyParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteApiKeyResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get email integration settings
+ */
+export const GetEmailSettingsResponse = zod.object({
+  email_enabled: zod.boolean().optional(),
+  email_imap_host: zod.string().optional(),
+  email_imap_port: zod.number().optional(),
+  email_imap_user: zod.string().optional(),
+  email_imap_password: zod.string().optional(),
+  email_imap_tls: zod.boolean().optional(),
+  email_smtp_host: zod.string().optional(),
+  email_smtp_port: zod.number().optional(),
+  email_smtp_user: zod.string().optional(),
+  email_smtp_password: zod.string().optional(),
+  email_smtp_from: zod.string().optional(),
+});
+
+/**
+ * @summary Update email integration settings
+ */
+export const UpdateEmailSettingsBody = zod.object({
+  email_enabled: zod.boolean().optional(),
+  email_imap_host: zod.string().optional(),
+  email_imap_port: zod.number().optional(),
+  email_imap_user: zod.string().optional(),
+  email_imap_password: zod.string().optional(),
+  email_imap_tls: zod.boolean().optional(),
+  email_smtp_host: zod.string().optional(),
+  email_smtp_port: zod.number().optional(),
+  email_smtp_user: zod.string().optional(),
+  email_smtp_password: zod.string().optional(),
+  email_smtp_from: zod.string().optional(),
+});
+
+export const UpdateEmailSettingsResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Test SMTP connection
+ */
+export const TestEmailConnectionResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Send email reply for a ticket
+ */
+export const SendEmailBody = zod.object({
+  ticket_id: zod.number(),
+  to: zod.string(),
+  subject: zod.string(),
+  body: zod.string(),
+});
+
+export const SendEmailResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get Google Reviews and settings
+ */
+export const GetGoogleReviewsResponse = zod.object({
+  rating: zod.number().optional(),
+  total_reviews: zod.number().optional(),
+  reviews: zod.array(zod.object({}).passthrough()).optional(),
+});
+
+/**
+ * @summary Update Google Reviews settings
+ */
+export const UpdateGoogleReviewsSettingsBody = zod.object({
+  google_place_id: zod.string().optional(),
+});
+
+export const UpdateGoogleReviewsSettingsResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get Salla customer by phone
+ */
+export const SallaGetCustomerParams = zod.object({
+  phone: zod.coerce.string(),
+});
+
+export const SallaGetCustomerResponse = zod.object({}).passthrough();
+
+/**
+ * @summary List Salla orders
+ */
+export const SallaListOrdersQueryParams = zod.object({
+  customer_id: zod.coerce.string().optional(),
+});
+
+export const SallaListOrdersResponse = zod.object({}).passthrough();

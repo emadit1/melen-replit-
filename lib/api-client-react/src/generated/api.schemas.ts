@@ -13,6 +13,24 @@ export interface MessageResponse {
   message: string;
 }
 
+export type NoteResponseType =
+  (typeof NoteResponseType)[keyof typeof NoteResponseType];
+
+export const NoteResponseType = {
+  public: "public",
+  internal: "internal",
+} as const;
+
+export interface NoteResponse {
+  id?: number;
+  ticket_id?: number;
+  company_id?: number;
+  author_name?: string;
+  content?: string;
+  type?: NoteResponseType;
+  created_at?: string;
+}
+
 export interface LoginRequest {
   email: string;
   password: string;
@@ -41,7 +59,6 @@ export interface User {
   is_active?: boolean;
   phone_visible?: boolean;
   dark_mode?: boolean;
-  company_slug?: string;
   created_at?: string;
 }
 
@@ -410,6 +427,7 @@ export interface Settings {
   wa_verify_token?: string | null;
   wa_access_token_set?: boolean;
   wa_test_phone?: string | null;
+  company_info?: string | null;
   updated_at?: string;
 }
 
@@ -427,6 +445,7 @@ export interface UpdateSettingsRequest {
   wa_verify_token?: string;
   wa_access_token?: string;
   wa_test_phone?: string;
+  company_info?: string;
 }
 
 export interface Attachment {
@@ -537,6 +556,188 @@ export interface CreateCannedResponseRequest {
   is_shared?: boolean;
 }
 
+export type AutomationRuleConditions = { [key: string]: unknown };
+
+export type AutomationRuleActions = { [key: string]: unknown };
+
+export interface AutomationRule {
+  id?: number;
+  company_id?: number;
+  name?: string;
+  trigger?: string;
+  conditions?: AutomationRuleConditions;
+  actions?: AutomationRuleActions;
+  enabled?: boolean;
+  created_at?: string;
+}
+
+export type CreateAutomationRuleRequestConditions = { [key: string]: unknown };
+
+export type CreateAutomationRuleRequestActions = { [key: string]: unknown };
+
+export interface CreateAutomationRuleRequest {
+  name: string;
+  trigger: string;
+  conditions?: CreateAutomationRuleRequestConditions;
+  actions: CreateAutomationRuleRequestActions;
+  enabled?: boolean;
+}
+
+export type AutomationTemplateConditions = { [key: string]: unknown };
+
+export type AutomationTemplateActions = { [key: string]: unknown };
+
+export interface AutomationTemplate {
+  id?: string;
+  name?: string;
+  name_ar?: string;
+  trigger?: string;
+  conditions?: AutomationTemplateConditions;
+  actions?: AutomationTemplateActions;
+}
+
+export interface PortalBranding {
+  name?: string;
+  logo?: string | null;
+  color?: string;
+}
+
+export interface PortalLookupRequest {
+  ticket_number?: string;
+  order_number?: string;
+  phone: string;
+  company_slug: string;
+}
+
+export type PortalLookupResponseTicket = { [key: string]: unknown };
+
+export interface PortalLookupResponse {
+  ticket?: PortalLookupResponseTicket;
+  branding?: PortalBranding;
+}
+
+export interface PortalReplyRequest {
+  ticket_id: number;
+  ticket_number?: number;
+  phone: string;
+  content: string;
+  company_slug: string;
+}
+
+export interface PortalUploadRequest {
+  ticket_id: number;
+  ticket_number?: number;
+  phone: string;
+  company_slug: string;
+  file_name: string;
+  file_url: string;
+  file_type?: string;
+}
+
+export interface WidgetInitRequest {
+  company_slug: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  subject?: string;
+}
+
+export interface WidgetInitResponse {
+  ticket_id?: number;
+  ticket_number?: number;
+  session_token?: string;
+}
+
+export interface WidgetMessageRequest {
+  ticket_id: number;
+  content: string;
+  session_token: string;
+}
+
+export interface WidgetMessage {
+  id?: number;
+  content?: string;
+  author_name?: string;
+  type?: string;
+  created_at?: string;
+}
+
+export interface WidgetConfig {
+  name?: string;
+  color?: string;
+  logo?: string | null;
+}
+
+export interface WebhookConfig {
+  id?: number;
+  company_id?: number;
+  url?: string;
+  events?: string[];
+  secret?: string;
+  enabled?: boolean;
+  created_at?: string;
+}
+
+export interface CreateWebhookRequest {
+  url: string;
+  events: string[];
+  secret?: string;
+  enabled?: boolean;
+}
+
+export interface ApiKey {
+  id?: number;
+  name?: string;
+  key_prefix?: string;
+  permissions?: string[];
+  created_at?: string;
+}
+
+export interface CreateApiKeyRequest {
+  name: string;
+  permissions?: string[];
+}
+
+export interface ApiKeyCreated {
+  id?: number;
+  name?: string;
+  key?: string;
+  key_prefix?: string;
+}
+
+export interface EmailSettings {
+  email_enabled?: boolean;
+  email_imap_host?: string;
+  email_imap_port?: number;
+  email_imap_user?: string;
+  email_imap_password?: string;
+  email_imap_tls?: boolean;
+  email_smtp_host?: string;
+  email_smtp_port?: number;
+  email_smtp_user?: string;
+  email_smtp_password?: string;
+  email_smtp_from?: string;
+}
+
+export interface SendEmailRequest {
+  ticket_id: number;
+  to: string;
+  subject: string;
+  body: string;
+}
+
+export interface GoogleReviewsSettings {
+  google_place_id?: string;
+}
+
+export type GoogleReviewsDataReviewsItem = { [key: string]: unknown };
+
+export interface GoogleReviewsData {
+  rating?: number;
+  total_reviews?: number;
+  reviews?: GoogleReviewsDataReviewsItem[];
+}
+
 export type ListUsersParams = {
   role?: string;
   department_id?: number;
@@ -612,3 +813,13 @@ export type ListAuditLogsParams = {
   page?: number;
   limit?: number;
 };
+
+export type PortalUpload201 = { [key: string]: unknown };
+
+export type SallaGetCustomer200 = { [key: string]: unknown };
+
+export type SallaListOrdersParams = {
+  customer_id?: string;
+};
+
+export type SallaListOrders200 = { [key: string]: unknown };

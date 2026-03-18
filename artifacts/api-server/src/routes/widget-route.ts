@@ -44,23 +44,19 @@ router.post("/widget/init", widgetLimiter, async (req, res) => {
       return res.json({ ticket_id: t.id, ticket_number: t.ticket_number, messages: msgs.rows || [] });
     }
 
-    const numResult = await db.execute(sql`
-      SELECT COALESCE(MAX(ticket_number), 0) + 1 as next_num
+    const insertResult = await db.execute(sql`
+      INSERT INTO tickets (company_id, ticket_number, subject, customer_name, customer_phone, customer_email, channel, priority, status)
+      SELECT ${company.id},
+        COALESCE(MAX(ticket_number), 0) + 1,
+        ${subject || "محادثة من الموقع"},
+        ${customer_name || customer_phone},
+        ${customer_phone},
+        ${customer_email || null},
+        'chat', 'normal', 'open'
       FROM tickets WHERE company_id = ${company.id}
+      RETURNING id, ticket_number
     `);
-    const nextNum = (numResult.rows as unknown as { next_num: number }[])[0]?.next_num || 1;
-
-    const [ticket] = await db.insert(tickets).values({
-      company_id: company.id,
-      ticket_number: nextNum,
-      subject: subject || "محادثة من الموقع",
-      customer_name: customer_name || customer_phone,
-      customer_phone: customer_phone,
-      customer_email: customer_email || null,
-      channel: "chat",
-      priority: "normal",
-      status: "open",
-    }).returning();
+    const ticket = insertResult.rows[0] as unknown as { id: number; ticket_number: number };
 
     return res.status(201).json({ ticket_id: ticket.id, ticket_number: ticket.ticket_number, messages: [] });
   } catch (e: unknown) {

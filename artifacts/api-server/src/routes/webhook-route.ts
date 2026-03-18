@@ -35,7 +35,10 @@ router.post("/webhooks", authMiddleware, requireRole("admin"), async (req, res) 
       "note.created", "message.received", "message.sent"
     ];
 
-    const requestedEvents = events || validEvents;
+    const requestedEvents = (events || validEvents).filter((e: string) => validEvents.includes(e));
+    if (requestedEvents.length === 0) {
+      return res.status(400).json({ message: "يجب تحديد حدث واحد على الأقل" });
+    }
 
     const [created] = await db.insert(webhookConfigs).values({
       company_id: companyId,

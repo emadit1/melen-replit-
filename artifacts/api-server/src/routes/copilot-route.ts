@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { copilotConversations, copilotMessages, tickets } from "@workspace/db";
-import { eq, and, desc, count } from "drizzle-orm";
+import { copilotConversations, copilotMessages, tickets, settings } from "@workspace/db";
+import { eq, and, desc, count, sql } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import { streamAIRequest } from "../services/ai-router";
 
@@ -26,7 +26,7 @@ router.get("/copilot/conversations", authMiddleware, async (req, res) => {
       .select()
       .from(copilotConversations)
       .where(eq(copilotConversations.user_id, userId))
-      .orderBy(desc(copilotConversations.updated_at));
+      .orderBy(desc(copilotConversations.is_pinned), desc(copilotConversations.updated_at));
 
     return res.json(convs.map((c) => ({
       ...c,
@@ -82,6 +82,42 @@ router.get("/copilot/conversations/:id/messages", authMiddleware, async (req, re
   }
 });
 
+router.delete("/copilot/conversations/:id", authMiddleware, async (req, res) => {
+  try {
+    const convId = parseInt(req.params.id as string);
+    if (!Number.isFinite(convId)) return res.status(400).json({ message: "معرف محادثة غير صالح" });
+
+    const conv = await verifyConversationOwnership(convId, req.user!.id, req.user!.company_id);
+    if (!conv) return res.status(404).json({ message: "المحادثة غير موجودة" });
+
+    await db.delete(copilotMessages).where(eq(copilotMessages.conversation_id, convId));
+    await db.delete(copilotConversations).where(eq(copilotConversations.id, convId));
+
+    return res.json({ message: "تم حذف المحادثة" });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: "حدث خطأ في حذف المحادثة" });
+  }
+});
+
+router.patch("/copilot/conversations/:id/pin", authMiddleware, async (req, res) => {
+  try {
+    const convId = parseInt(req.params.id as string);
+    if (!Number.isFinite(convId)) return res.status(400).json({ message: "معرف محادثة غير صالح" });
+
+    const conv = await verifyConversationOwnership(convId, req.user!.id, req.user!.company_id);
+    if (!conv) return res.status(404).json({ message: "المحادثة غير موجودة" });
+
+    const newPinned = !conv.is_pinned;
+    await db.update(copilotConversations)
+      .set({ is_pinned: newPinned })
+      .where(eq(copilotConversations.id, convId));
+
+    return res.json({ is_pinned: newPinned });
+  } catch (e: unknown) {
+    return res.status(500).json({ message: "حدث خطأ" });
+  }
+});
+
 router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
@@ -119,6 +155,11 @@ router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, r
       .from(tickets)
       .where(and(eq(tickets.company_id, companyId), eq(tickets.status, "open")));
 
+    const [companySettings] = await db.select({ company_info: settings.company_info }).from(settings).where(eq(settings.company_id, companyId));
+    const companyInfoBlock = companySettings?.company_info
+      ? `\n--- معلومات الشركة ---\n${companySettings.company_info}\n`
+      : "";
+
     const systemContext = `أنت "سند"، المساعد الذكي لنظام ميلن للدعم الفني.
 أنت تتحدث مع ${req.user!.full_name} (${req.user!.role}).
 تستطيع الإجابة على أي سؤال عن النظام والبيانات.
@@ -126,7 +167,7 @@ router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, r
 --- إحصائيات سريعة ---
 إجمالي التذاكر: ${ticketStats[0]?.total ?? 0}
 التذاكر المفتوحة: ${openTickets[0]?.total ?? 0}
-
+${companyInfoBlock}
 تذكر:
 - أجب دائماً باللغة العربية
 - كن ودوداً ومختصراً

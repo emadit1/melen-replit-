@@ -1,13 +1,15 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useGetDashboardStats } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Send, Plus, MessageCircle, Trash2, Sparkles } from "lucide-react";
+import { Bot, Send, Plus, MessageCircle, Trash2, Sparkles, Pin, PinOff, AlertTriangle, Ticket, Clock, TrendingUp } from "lucide-react";
 import { apiFetch, apiStream } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
 interface Conversation {
   id: number;
   title: string;
+  is_pinned?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -26,8 +28,11 @@ export default function Copilot() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const { data: stats } = useGetDashboardStats();
 
   const { data: conversations = [] } = useQuery<Conversation[]>({
     queryKey: ["copilot-conversations"],
@@ -45,6 +50,24 @@ export default function Copilot() {
     onSuccess: (data: Conversation) => {
       queryClient.invalidateQueries({ queryKey: ["copilot-conversations"] });
       setActiveConvId(data.id);
+    },
+  });
+
+  const deleteConversation = useMutation({
+    mutationFn: (id: number) => apiFetch(`/copilot/conversations/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["copilot-conversations"] });
+      if (activeConvId === deleteConfirmId) {
+        setActiveConvId(null);
+      }
+      setDeleteConfirmId(null);
+    },
+  });
+
+  const togglePin = useMutation({
+    mutationFn: (id: number) => apiFetch(`/copilot/conversations/${id}/pin`, { method: "PATCH" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["copilot-conversations"] });
     },
   });
 
@@ -83,12 +106,13 @@ export default function Copilot() {
           queryClient.invalidateQueries({ queryKey: ["copilot-conversations"] });
         },
       );
-    } catch (e: any) {
+    } catch (e) {
       setStreaming(false);
       setStreamText("");
+      const errMsg = e instanceof Error ? e.message : "خطأ غير معروف";
       queryClient.setQueryData<Message[]>(["copilot-messages", convId], (old = []) => [
         ...old,
-        { id: Date.now() + 1, role: "assistant", content: `عذراً، حدث خطأ: ${e.message}`, created_at: new Date().toISOString() },
+        { id: Date.now() + 1, role: "assistant", content: `عذراً، حدث خطأ: ${errMsg}`, created_at: new Date().toISOString() },
       ]);
     }
   };
@@ -99,6 +123,33 @@ export default function Copilot() {
       handleSend();
     }
   };
+
+  const dynamicSuggestions = (() => {
+    if (!stats) return [
+      "كم عدد التذاكر المفتوحة اليوم؟",
+      "اقترح رداً على عميل غاضب",
+      "ما هي أكثر المشاكل تكراراً؟",
+      "ساعدني في صياغة رد احترافي",
+    ];
+
+    const suggestions: { icon: React.ElementType; text: string; color: string }[] = [];
+    const todayCount = stats.tickets_today ?? 0;
+    const overdueCount = stats.overdue_tickets ?? 0;
+    const avgHours = stats.avg_resolution_hours ?? 0;
+
+    if (todayCount > 0) {
+      suggestions.push({ icon: Ticket, text: `وصلتنا ${todayCount} تذكرة اليوم - ما الأولوية؟`, color: "text-blue-500" });
+    }
+    if (overdueCount > 0) {
+      suggestions.push({ icon: AlertTriangle, text: `${overdueCount} تذاكر متأخرة عن SLA - ساعدني بالتعامل`, color: "text-red-500" });
+    }
+    if (avgHours > 0) {
+      suggestions.push({ icon: TrendingUp, text: `متوسط وقت الحل ${avgHours.toFixed(1)} ساعة - كيف نحسّنه؟`, color: "text-emerald-500" });
+    }
+    suggestions.push({ icon: Clock, text: "ساعدني في صياغة رد احترافي لعميل", color: "text-primary" });
+
+    return suggestions;
+  })();
 
   return (
     <div className="h-full flex flex-col relative -mx-4 md:-mx-6 lg:-mx-8 -my-4 md:-my-6 lg:-my-8">
@@ -115,20 +166,44 @@ export default function Copilot() {
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {conversations.map((conv) => (
-              <button
+              <div
                 key={conv.id}
-                onClick={() => setActiveConvId(conv.id)}
-                className={`w-full text-start px-4 py-3 rounded-xl text-sm transition-colors truncate ${
+                className={`group relative flex items-center rounded-xl transition-colors ${
                   activeConvId === conv.id
-                    ? "bg-primary/10 text-primary font-bold"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 font-medium"
+                    ? "bg-primary/10"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-700/50"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{conv.title}</span>
+                <button
+                  onClick={() => setActiveConvId(conv.id)}
+                  className={`flex-1 text-start px-4 py-3 text-sm truncate ${
+                    activeConvId === conv.id
+                      ? "text-primary font-bold"
+                      : "text-slate-600 dark:text-slate-300 font-medium"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {conv.is_pinned ? <Pin className="w-3.5 h-3.5 text-primary shrink-0" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
+                    <span className="truncate">{conv.title}</span>
+                  </div>
+                </button>
+                <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 pe-2 transition-opacity">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); togglePin.mutate(conv.id); }}
+                    className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-400 hover:text-primary transition-colors"
+                    title={conv.is_pinned ? "إلغاء التثبيت" : "تثبيت"}
+                  >
+                    {conv.is_pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(conv.id); }}
+                    className="p-1 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition-colors"
+                    title="حذف"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              </button>
+              </div>
             ))}
             {conversations.length === 0 && (
               <p className="text-xs text-slate-400 text-center py-8 px-4">ابدأ محادثة جديدة مع سند</p>
@@ -155,25 +230,51 @@ export default function Copilot() {
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/20 to-[#FF7A52]/20 flex items-center justify-center mb-6">
                   <Bot className="w-10 h-10 text-primary" />
                 </div>
-                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-2">مرحباً {user?.full_name}! أنا سند 👋</h3>
-                <p className="text-slate-500 max-w-md text-sm">
+                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-2">مرحباً {user?.full_name}! أنا سند</h3>
+                <p className="text-slate-500 max-w-md text-sm mb-8">
                   مساعدك الذكي في نظام ميلن. اسألني عن التذاكر، العملاء، أو أي شيء يخص الدعم الفني.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-8 max-w-lg w-full">
-                  {[
-                    "كم عدد التذاكر المفتوحة اليوم؟",
-                    "اقترح رداً على عميل غاضب",
-                    "ما هي أكثر المشاكل تكراراً؟",
-                    "ساعدني في صياغة رد احترافي",
-                  ].map((q) => (
-                    <button
-                      key={q}
-                      onClick={() => { setInput(q); inputRef.current?.focus(); }}
-                      className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-primary/30 hover:bg-primary/5 transition-colors font-medium"
-                    >
-                      {q}
-                    </button>
-                  ))}
+
+                {stats && (
+                  <div className="flex gap-4 mb-8 flex-wrap justify-center">
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
+                      <div className="text-2xl font-black text-primary">{stats.tickets_today ?? 0}</div>
+                      <div className="text-xs text-slate-500 font-bold mt-0.5">تذاكر اليوم</div>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
+                      <div className="text-2xl font-black text-red-500">{stats.overdue_tickets ?? 0}</div>
+                      <div className="text-xs text-slate-500 font-bold mt-0.5">متأخرة عن SLA</div>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 min-w-[120px] text-center">
+                      <div className="text-2xl font-black text-emerald-500">{(stats.avg_resolution_hours ?? 0).toFixed(1)}</div>
+                      <div className="text-xs text-slate-500 font-bold mt-0.5">متوسط الحل (ساعة)</div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg w-full">
+                  {typeof dynamicSuggestions[0] === "string" ? (
+                    (dynamicSuggestions as string[]).map((q) => (
+                      <button
+                        key={q}
+                        onClick={() => { setInput(q); inputRef.current?.focus(); }}
+                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-primary/5 transition-colors font-medium"
+                      >
+                        {q}
+                      </button>
+                    ))
+                  ) : (
+                    (dynamicSuggestions as { icon: React.ElementType; text: string; color: string }[]).map((s) => (
+                      <button
+                        key={s.text}
+                        onClick={() => { setInput(s.text); inputRef.current?.focus(); }}
+                        className="text-start text-sm p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-primary/5 transition-colors font-medium flex items-center gap-2"
+                      >
+                        <s.icon className={`w-4 h-4 shrink-0 ${s.color}`} />
+                        <span>{s.text}</span>
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -244,6 +345,38 @@ export default function Copilot() {
           </div>
         </div>
       </div>
+      <AnimatePresence>
+        {deleteConfirmId && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50" onClick={() => setDeleteConfirmId(null)} />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="fixed top-1/2 start-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] max-w-[90vw] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl z-50 p-6 border border-slate-200 dark:border-slate-700 text-right"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center">
+                  <Trash2 className="w-5 h-5 text-red-500" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white">حذف المحادثة</h3>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-300 mb-6">هل أنت متأكد من حذف هذه المحادثة؟ سيتم حذف جميع الرسائل نهائياً.</p>
+              <div className="flex justify-end gap-3">
+                <button onClick={() => setDeleteConfirmId(null)} className="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                  إلغاء
+                </button>
+                <button
+                  onClick={() => deleteConfirmId && deleteConversation.mutate(deleteConfirmId)}
+                  className="bg-red-500 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg shadow-red-500/20 hover:bg-red-600 transition-all flex items-center gap-2"
+                >
+                  حذف المحادثة
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

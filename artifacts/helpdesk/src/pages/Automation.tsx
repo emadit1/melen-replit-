@@ -363,7 +363,7 @@ export default function Automation() {
                     <motion.div
                       key={tmpl.id}
                       whileHover={{ y: -2 }}
-                      className={`bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm transition-all ${alreadyExists ? "opacity-50" : "cursor-pointer hover:border-primary/50"}`}
+                      className={`bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm transition-all ${alreadyExists ? "opacity-50" : "cursor-pointer"}`}
                       onClick={() => !alreadyExists && openCreateFromTemplate(tmpl)}
                     >
                       <div className="flex items-center gap-3">

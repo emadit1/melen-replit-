@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useGetDashboardStats, useListTickets } from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -44,6 +45,7 @@ export default function Dashboard() {
   const [showConfig, setShowConfig] = useState(false);
   const [localWidgets, setLocalWidgets] = useState<WidgetId[]>(DEFAULT_ORDER);
   const [configDirty, setConfigDirty] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const { data: dashConfig } = useQuery({
     queryKey: ["dashboard-config"],
@@ -169,7 +171,7 @@ export default function Dashboard() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.1 }}
                 key={i}
-                className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden group hover:border-primary/30 transition-colors"
+                className="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden group transition-colors"
               >
                 <div className="flex items-start justify-between relative z-10">
                   <div>
@@ -382,16 +384,24 @@ export default function Dashboard() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowConfig(true)}
-            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md hover:border-primary/30 transition-all text-slate-600 dark:text-slate-300"
+            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300"
             title="تخصيص لوحة المعلومات"
           >
             <Settings2 className="w-5 h-5" />
           </button>
           <button
-            onClick={() => refetch()}
-            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md hover:border-primary/30 transition-all text-slate-600 dark:text-slate-300"
+            onClick={async () => {
+              setIsRefreshing(true);
+              try {
+                await refetch();
+              } finally {
+                setIsRefreshing(false);
+              }
+            }}
+            disabled={isRefreshing}
+            className="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md transition-all text-slate-600 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <RefreshCw className="w-5 h-5" />
+            <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
@@ -400,96 +410,93 @@ export default function Dashboard() {
         {localWidgets.map(wId => renderWidget(wId))}
       </div>
 
-      <AnimatePresence>
-        {showConfig && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50"
-              onClick={() => setShowConfig(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, x: -300 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -300 }}
-              className="fixed top-0 start-0 h-full w-[380px] max-w-[90vw] bg-white dark:bg-slate-800 z-50 shadow-2xl flex flex-col"
-            >
-              <div className="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-                <h3 className="text-lg font-bold text-slate-800 dark:text-white">تخصيص لوحة المعلومات</h3>
-                <button onClick={() => setShowConfig(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
-                  <X className="w-5 h-5 text-slate-500" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-5 space-y-2">
-                <p className="text-xs font-bold text-slate-400 uppercase mb-2">الترتيب والعرض</p>
-                {[...localWidgets.map(id => ALL_WIDGETS.find(w => w.id === id)!), ...ALL_WIDGETS.filter(w => !localWidgets.includes(w.id))].map((w, idx) => {
-                  const visible = localWidgets.includes(w.id);
-                  const visibleIdx = visible ? localWidgets.indexOf(w.id) : -1;
-                  return (
-                    <div
-                      key={w.id}
-                      className={`p-3 rounded-xl border transition-all ${visible
-                        ? "border-primary/30 bg-primary/5"
-                        : "border-slate-200 dark:border-slate-700"
-                        }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          {visible && <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />}
-                          <button
-                            onClick={() => toggleWidget(w.id)}
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? "bg-primary/10 text-primary" : "bg-slate-100 dark:bg-slate-700 text-slate-400"}`}
-                          >
-                            {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                          </button>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-800 dark:text-white truncate">{w.label}</p>
-                            <p className="text-[11px] text-slate-500 truncate">{w.description}</p>
-                          </div>
+      {showConfig && createPortal(
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[99]"
+            onClick={() => setShowConfig(false)}
+          />
+          <motion.div
+            initial={{ opacity: 0, x: -300 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="fixed top-0 start-0 h-full w-[380px] max-w-[90vw] bg-white dark:bg-slate-800 z-[100] shadow-2xl flex flex-col"
+          >
+            <div className="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">تخصيص لوحة المعلومات</h3>
+              <button onClick={() => setShowConfig(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-2">
+              <p className="text-xs font-bold text-slate-400 uppercase mb-2">الترتيب والعرض</p>
+              {[...localWidgets.map(id => ALL_WIDGETS.find(w => w.id === id)!), ...ALL_WIDGETS.filter(w => !localWidgets.includes(w.id))].map((w, idx) => {
+                const visible = localWidgets.includes(w.id);
+                const visibleIdx = visible ? localWidgets.indexOf(w.id) : -1;
+                return (
+                  <div
+                    key={w.id}
+                    className={`p-3 rounded-xl border transition-all ${visible
+                      ? "border-primary/30 bg-primary/5"
+                      : "border-slate-200 dark:border-slate-700"
+                      }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        {visible && <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />}
+                        <button
+                          onClick={() => toggleWidget(w.id)}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? "bg-primary/10 text-primary" : "bg-slate-100 dark:bg-slate-700 text-slate-400"}`}
+                        >
+                          {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-800 dark:text-white truncate">{w.label}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{w.description}</p>
                         </div>
-                        {visible && (
-                          <div className="flex flex-col gap-0.5 shrink-0">
-                            <button
-                              onClick={() => moveWidget(w.id, "up")}
-                              disabled={visibleIdx === 0}
-                              className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
-                            >
-                              <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
-                            </button>
-                            <button
-                              onClick={() => moveWidget(w.id, "down")}
-                              disabled={visibleIdx === localWidgets.length - 1}
-                              className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
-                            >
-                              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-                            </button>
-                          </div>
-                        )}
                       </div>
+                      {visible && (
+                        <div className="flex flex-col gap-0.5 shrink-0">
+                          <button
+                            onClick={() => moveWidget(w.id, "up")}
+                            disabled={visibleIdx === 0}
+                            className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                          <button
+                            onClick={() => moveWidget(w.id, "down")}
+                            disabled={visibleIdx === localWidgets.length - 1}
+                            className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-30 transition-colors"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-              <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex gap-2">
-                <button
-                  onClick={handleResetConfig}
-                  className="flex-1 px-4 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
-                >
-                  إعادة تعيين
-                </button>
-                <button
-                  onClick={handleSaveConfig}
-                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-primary rounded-xl hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20"
-                >
-                  حفظ التخصيص
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex gap-2">
+              <button
+                onClick={handleResetConfig}
+                className="flex-1 px-4 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+              >
+                إعادة تعيين
+              </button>
+              <button
+                onClick={handleSaveConfig}
+                className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-primary rounded-xl hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20"
+              >
+                حفظ التخصيص
+              </button>
+            </div>
+          </motion.div>
+        </>,
+        document.body
+      )}
     </div>
   );
 }
