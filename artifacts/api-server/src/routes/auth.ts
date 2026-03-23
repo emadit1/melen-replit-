@@ -8,6 +8,15 @@ import { authMiddleware, generateToken } from "../middleware/auth";
 
 const router: IRouter = Router();
 
+function toIsoString(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string" || typeof value === "number") {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date().toISOString();
+}
+
 router.post("/auth/login", async (req, res) => {
   try {
     const body = LoginBody.parse(req.body);
@@ -32,8 +41,8 @@ router.post("/auth/login", async (req, res) => {
       email: user.email,
       role: user.role,
       department_id: user.department_id,
-      phone_visible: user.phone_visible,
-      dark_mode: user.dark_mode,
+      phone_visible: user.phone_visible ?? true,
+      dark_mode: user.dark_mode ?? false,
     });
 
     return res.json({
@@ -45,14 +54,27 @@ router.post("/auth/login", async (req, res) => {
         department_id: user.department_id,
         avatar_url: user.avatar_url,
         is_active: user.is_active,
-        phone_visible: user.phone_visible,
-        dark_mode: user.dark_mode,
-        created_at: user.created_at.toISOString(),
+        phone_visible: user.phone_visible ?? true,
+        dark_mode: user.dark_mode ?? false,
+        created_at: toIsoString(user.created_at),
       },
       token,
     });
   } catch (e: any) {
-    return res.status(400).json({ message: e.message });
+    const raw =
+      typeof e?.message === "string" ? e.message : "خطأ في التحقق من البيانات";
+    const code = e?.code as string | undefined;
+    const isMissingTable =
+      code === "42P01" ||
+      raw.includes("does not exist") ||
+      raw.includes("relation");
+    if (isMissingTable) {
+      return res.status(503).json({
+        message:
+          "جداول قاعدة البيانات غير جاهزة. من جذر المشروع نفّذ: pnpm --filter @workspace/db push",
+      });
+    }
+    return res.status(400).json({ message: raw });
   }
 });
 
@@ -81,10 +103,10 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
       department_id: fullUser.department_id,
       avatar_url: fullUser.avatar_url,
       is_active: fullUser.is_active,
-      phone_visible: fullUser.phone_visible,
-      dark_mode: fullUser.dark_mode,
+      phone_visible: fullUser.phone_visible ?? true,
+      dark_mode: fullUser.dark_mode ?? false,
       company_slug: company?.slug || "melen",
-      created_at: fullUser.created_at.toISOString(),
+      created_at: toIsoString(fullUser.created_at),
     });
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
@@ -94,6 +116,18 @@ router.get("/auth/me", authMiddleware, async (req, res) => {
 router.post("/auth/logout", authMiddleware, (_req, res) => {
   return res.json({ message: "تم تسجيل الخروج بنجاح" });
 });
+
+function slugFromCompanyName(name: string): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9\u0600-\u06ff-]/gi, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  if (base.length > 0) return base.slice(0, 120);
+  return `company-${Date.now()}`;
+}
 
 router.post("/auth/setup", async (req, res) => {
   try {
@@ -109,7 +143,7 @@ router.post("/auth/setup", async (req, res) => {
 
     const [company] = await db.insert(companies).values({
       name: company_name,
-      slug: company_name.toLowerCase().replace(/\s+/g, "-"),
+      slug: slugFromCompanyName(String(company_name)),
     }).returning();
 
     const password_hash = await bcrypt.hash(password, 10);
@@ -133,8 +167,8 @@ router.post("/auth/setup", async (req, res) => {
       email: user.email,
       role: user.role,
       department_id: user.department_id,
-      phone_visible: user.phone_visible,
-      dark_mode: user.dark_mode,
+      phone_visible: user.phone_visible ?? true,
+      dark_mode: user.dark_mode ?? false,
     });
 
     return res.json({
@@ -146,14 +180,35 @@ router.post("/auth/setup", async (req, res) => {
         department_id: user.department_id,
         avatar_url: user.avatar_url,
         is_active: user.is_active,
-        phone_visible: user.phone_visible,
-        dark_mode: user.dark_mode,
-        created_at: user.created_at.toISOString(),
+        phone_visible: user.phone_visible ?? true,
+        dark_mode: user.dark_mode ?? false,
+        created_at: toIsoString(user.created_at),
       },
       token,
     });
   } catch (e: any) {
-    return res.status(500).json({ message: e.message });
+    const code = e?.code as string | undefined;
+    const raw = typeof e?.message === "string" ? e.message : "";
+    if (code === "42P01" || raw.includes("does not exist") || raw.includes("relation")) {
+      return res.status(503).json({
+        message:
+          "جداول قاعدة البيانات غير موجودة. من جذر المشروع نفّذ: pnpm --filter @workspace/db push",
+      });
+    }
+    if (code === "23505") {
+      return res.status(400).json({
+        message: "تعارض بيانات (مكرر). إن كان لديك شركة بالفعل، استخدم تسجيل الدخول وليس الإعداد.",
+      });
+    }
+    if (code === "ECONNREFUSED" || code === "ENOTFOUND") {
+      return res.status(503).json({
+        message: "تعذر الاتصال بقاعدة البيانات — راجع DATABASE_URL",
+      });
+    }
+    const msg =
+      raw ||
+      "فشل إعداد النظام — تأكد من تشغيل PostgreSQL وتطبيق الجداول (pnpm --filter @workspace/db push)";
+    return res.status(500).json({ message: msg });
   }
 });
 

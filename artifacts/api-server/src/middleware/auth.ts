@@ -4,11 +4,24 @@ import { db } from "@workspace/db";
 import { users } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
-const _jwtSecret = process.env.JWT_SECRET;
-if (!_jwtSecret) {
-  throw new Error("JWT_SECRET environment variable is required");
+function resolveJwtSecret(): string {
+  const fromEnv = process.env.JWT_SECRET?.trim();
+  if (fromEnv && fromEnv.length >= 16) {
+    return fromEnv;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "JWT_SECRET must be set to a string of at least 16 characters in production",
+    );
+  }
+  // eslint-disable-next-line no-console -- intentional dev warning
+  console.warn(
+    "[auth] JWT_SECRET not set or too short; using insecure development default. Set JWT_SECRET in .env for real deployments.",
+  );
+  return "dev-only-jwt-secret-min16";
 }
-const JWT_SECRET: string = _jwtSecret;
+
+const JWT_SECRET: string = resolveJwtSecret();
 
 export interface AuthUser {
   id: number;

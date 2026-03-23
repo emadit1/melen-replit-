@@ -55,4 +55,8 @@ router.use(webhookRouter);
 router.use(emailRouter);
 router.use(googleReviewsRouter);
 
+router.use((_req, res) => {
+  res.status(404).json({ message: "المسار غير موجود" });
+});
+
 export default router;

@@ -698,3 +698,198 @@ export default function Tickets() {
                           {summary && (
                             <div className="bg-blue-50/50 dark:bg-blue-500/5 rounded-xl p-3 border border-blue-100 dark:border-blue-500/20">
                               <span className="text-xs font-bold text-blue-700 dark:text-blue-400 block mb-1">ملخص التذكرة</span>
+                              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">{summary}</p>
+                            </div>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                </div>
+
+                <div className="p-4 md:p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 shrink-0 relative">
+                  {showMentionDropdown && filteredMentionUsers.length > 0 && (
+                    <div className="absolute bottom-full left-4 right-4 mb-2 max-h-40 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-10">
+                      {filteredMentionUsers.map((u: User) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => insertMention(u.full_name || "")}
+                          className="w-full text-start px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2"
+                        >
+                          <AtSign className="w-3.5 h-3.5 text-slate-400" />
+                          {u.full_name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2 items-end">
+                    <textarea
+                      ref={noteTextareaRef}
+                      value={noteText}
+                      onChange={handleNoteTextChange}
+                      placeholder="أضف ملاحظة داخلية... (@ لإشارة موظف)"
+                      rows={2}
+                      className="flex-1 text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-primary/20 resize-none min-h-[44px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSendNote}
+                      disabled={!noteText.trim() || addNoteMutation.isPending}
+                      className="shrink-0 h-11 w-11 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50 hover:bg-primary/90 transition-colors"
+                    >
+                      {addNoteMutation.isPending ? (
+                        <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4 rtl:-scale-x-100" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+
+      </div>
+
+      <AnimatePresence>
+        {showCreateModal && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[60]"
+              onClick={() => setShowCreateModal(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-4 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[520px] max-h-[90vh] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl z-[60] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700"
+            >
+              <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0">
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white">تذكرة جديدة</h3>
+                <button type="button" onClick={() => setShowCreateModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+                  <X className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">الموضوع *</label>
+                  <input
+                    type="text"
+                    value={createForm.subject}
+                    onChange={e => setCreateForm(f => ({ ...f, subject: e.target.value }))}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">اسم العميل *</label>
+                    <input
+                      type="text"
+                      value={createForm.customer_name}
+                      onChange={e => setCreateForm(f => ({ ...f, customer_name: e.target.value }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">القناة</label>
+                    <select
+                      value={createForm.channel}
+                      onChange={e => setCreateForm(f => ({ ...f, channel: e.target.value as CreateTicketRequest["channel"] }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none"
+                    >
+                      <option value="whatsapp">واتساب</option>
+                      <option value="email">بريد</option>
+                      <option value="phone">هاتف</option>
+                      <option value="social">وسائل التواصل</option>
+                      <option value="chat">دردشة</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">الهاتف</label>
+                    <input
+                      type="text"
+                      value={createForm.customer_phone}
+                      onChange={e => setCreateForm(f => ({ ...f, customer_phone: e.target.value }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">البريد</label>
+                    <input
+                      type="email"
+                      value={createForm.customer_email}
+                      onChange={e => setCreateForm(f => ({ ...f, customer_email: e.target.value }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">القسم</label>
+                    <select
+                      value={createForm.department_id ?? ""}
+                      onChange={e => setCreateForm(f => ({ ...f, department_id: e.target.value ? parseInt(e.target.value, 10) : undefined }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none"
+                    >
+                      <option value="">—</option>
+                      {departments.map((d: Department) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">الأولوية</label>
+                    <select
+                      value={createForm.priority}
+                      onChange={e => setCreateForm(f => ({ ...f, priority: e.target.value as CreateTicketRequest["priority"] }))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none"
+                    >
+                      <option value="low">منخفضة</option>
+                      <option value="normal">عادية</option>
+                      <option value="high">عالية</option>
+                      <option value="urgent">عاجلة</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">الوصف</label>
+                  <textarea
+                    value={createForm.description}
+                    onChange={e => setCreateForm(f => ({ ...f, description: e.target.value }))}
+                    rows={4}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-sm outline-none resize-none"
+                  />
+                </div>
+              </div>
+              <div className="p-5 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateTicket}
+                  disabled={!createForm.subject.trim() || !createForm.customer_name.trim() || createTicketMutation.isPending}
+                  className="bg-primary text-white px-6 py-2.5 rounded-xl font-bold disabled:opacity-50 hover:bg-primary/90"
+                >
+                  {createTicketMutation.isPending ? "جاري..." : "إنشاء"}
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
