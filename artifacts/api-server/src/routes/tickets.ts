@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { tickets, users, departments, notes, auditLogs, settings } from "@workspace/db";
+import { tickets, users, departments, notes, auditLogs, settings, notifications } from "@workspace/db";
 import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
 import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
 import { authMiddleware, authOrApiKey } from "../middleware/auth";
@@ -252,6 +252,17 @@ router.post("/tickets", authOrApiKey("tickets:write"), async (req, res) => {
 
     autoProcessTicket(companyId, ticket.id, body.subject, body.description || null, body.customer_name, req.user!.id);
 
+    if (body.assigned_to && body.assigned_to !== req.user!.id) {
+      db.insert(notifications).values({
+        company_id: companyId,
+        user_id: body.assigned_to,
+        type: "assignment",
+        title: "تذكرة جديدة مُعيّنة لك",
+        body: `تذكرة جديدة #${ticketNumber}: ${body.subject}`,
+        ticket_id: ticket.id,
+      }).catch(() => {});
+    }
+
     import("./webhook-route").then(m => m.dispatchWebhook(companyId, "ticket.created", {
       ticket_id: ticket.id, ticket_number: ticketNumber, subject: body.subject,
       customer_name: body.customer_name, status: body.status || "open", priority: body.priority,
@@ -435,6 +446,18 @@ router.patch("/tickets/:id/status", authMiddleware, async (req, res) => {
       details: `تم تغيير الحالة إلى ${status}`,
     });
 
+    if (updated.assigned_to && updated.assigned_to !== req.user!.id) {
+      const statusLabels: Record<string, string> = { open: "مفتوحة", progress: "قيد المعالجة", waiting: "بانتظار العميل", closed: "مغلقة", resolved: "محلولة" };
+      db.insert(notifications).values({
+        company_id: companyId,
+        user_id: updated.assigned_to,
+        type: "status_change",
+        title: "تغيير حالة تذكرة",
+        body: `التذكرة #${updated.ticket_number} أصبحت: ${statusLabels[status] || status}`,
+        ticket_id: id,
+      }).catch(() => {});
+    }
+
     const statusEvent = (status === "closed" || status === "resolved") ? "ticket.closed" : "ticket.updated";
     import("./webhook-route").then(m => m.dispatchWebhook(companyId, statusEvent, {
       ticket_id: id, ticket_number: updated.ticket_number, status,
@@ -474,6 +497,17 @@ router.patch("/tickets/:id/assign", authMiddleware, async (req, res) => {
       action: "ticket_assigned",
       details: `تم تعيين التذكرة`,
     });
+
+    if (assigned_to && assigned_to !== req.user!.id) {
+      db.insert(notifications).values({
+        company_id: companyId,
+        user_id: assigned_to,
+        type: "assignment",
+        title: "تذكرة جديدة مُعيّنة لك",
+        body: `تم تعيين التذكرة #${updated.ticket_number} لك`,
+        ticket_id: id,
+      }).catch(() => {});
+    }
 
     import("./webhook-route").then(m => m.dispatchWebhook(companyId, "ticket.assigned", {
       ticket_id: id, ticket_number: updated.ticket_number, assigned_to,

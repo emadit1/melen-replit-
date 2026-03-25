@@ -15,7 +15,14 @@ router.get("/wa/messages", authMiddleware, async (req, res) => {
     const conversations = await db.execute(sql`
       SELECT DISTINCT ON (from_number)
         from_number as phone,
-        from_name as name,
+        COALESCE(
+          from_name,
+          (SELECT w3.from_name FROM wa_messages w3
+           WHERE w3.from_number = wa_messages.from_number
+             AND w3.company_id = ${companyId}
+             AND w3.from_name IS NOT NULL
+           ORDER BY w3.created_at DESC LIMIT 1)
+        ) as name,
         body as last_message,
         created_at as last_message_time,
         conv_status,
@@ -267,6 +274,33 @@ router.post("/wa/webhook", async (req, res) => {
       }
     }
     return res.json({ message: "ok" });
+  } catch (e: any) {
+    return res.status(500).json({ message: e.message });
+  }
+});
+
+router.post("/wa/simulate-incoming", authMiddleware, async (req, res) => {
+  try {
+    const companyId = req.user!.company_id;
+    const body = req.body ?? {};
+    const phone = (body.phone as string)?.trim() || `9665${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const name = (body.name as string)?.trim() || "عميل تجريبي";
+    const message = (body.message as string)?.trim() || "السلام عليكم، عندي استفسار بخصوص طلبي";
+
+    const [msg] = await db.insert(waMessages).values({
+      company_id: companyId,
+      from_number: phone,
+      from_name: name,
+      body: message,
+      direction: "in",
+      conv_status: "open",
+      is_read: false,
+    }).returning();
+
+    return res.json({
+      ...msg,
+      created_at: msg.created_at.toISOString(),
+    });
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
   }

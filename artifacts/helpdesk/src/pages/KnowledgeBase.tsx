@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetSettings, useUpdateSettings } from "@workspace/api-client-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen, Plus, Search, Edit3, Trash2, Eye, EyeOff, X, Save, Building2, Phone, MapPin, Clock, RefreshCw, CheckCircle2, Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
+import { BookOpen, Plus, Search, Edit3, Trash2, Eye, EyeOff, X, Save, Building2, Phone, MapPin, Clock, RefreshCw, CheckCircle2, Loader2, FileText } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 interface Article {
@@ -30,6 +31,7 @@ export default function KnowledgeBase() {
   const [editing, setEditing] = useState<Partial<Article> | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [activeTab, setActiveTab] = useState<"articles" | "company">("articles");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const { data: settingsData } = useGetSettings();
   const updateSettings = useUpdateSettings();
@@ -58,6 +60,10 @@ export default function KnowledgeBase() {
       queryClient.invalidateQueries({ queryKey: ["kb-articles"] });
       setEditing(null);
       setIsNew(false);
+      setSaveError(null);
+    },
+    onError: (e: Error) => {
+      setSaveError(e.message || "فشل حفظ المقال");
     },
   });
 
@@ -67,6 +73,10 @@ export default function KnowledgeBase() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["kb-articles"] });
       setEditing(null);
+      setSaveError(null);
+    },
+    onError: (e: Error) => {
+      setSaveError(e.message || "فشل تحديث المقال");
     },
   });
 
@@ -299,84 +309,112 @@ export default function KnowledgeBase() {
         </>
       )}
 
-      <AnimatePresence>
-        {editing && (
-          <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40" onClick={() => { setEditing(null); setIsNew(false); }} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-4 md:inset-auto md:top-1/2 md:start-1/2 md:w-[600px] md:max-h-[80vh] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl z-50 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700"
-              style={{ transform: "translate(50%, -50%)" }}
-            >
-              <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0">
-                <h3 className="font-bold text-lg text-slate-800 dark:text-white">{isNew ? "مقال جديد" : "تعديل المقال"}</h3>
-                <button onClick={() => { setEditing(null); setIsNew(false); }} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
-                  <X className="w-5 h-5" />
-                </button>
+      {editing && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={() => { setEditing(null); setIsNew(false); setSaveError(null); }}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92, y: 24 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-[calc(100%-2rem)] max-w-[620px] max-h-[85vh] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700"
+          >
+            <div className="bg-gradient-to-l from-primary to-[#FF7A52] p-5 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-white/20 flex items-center justify-center">
+                  <FileText className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg text-white">{isNew ? "مقال جديد" : "تعديل المقال"}</h3>
+                  <p className="text-white/70 text-xs">{isNew ? "أضف مقالاً جديداً لقاعدة المعرفة" : "عدّل بيانات المقال"}</p>
+                </div>
               </div>
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                <div>
-                  <label className="text-sm font-bold text-slate-700 dark:text-slate-300 block mb-1.5">العنوان</label>
-                  <input
-                    type="text"
-                    value={editing.title || ""}
-                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-white"
-                    placeholder="عنوان المقال..."
-                  />
+              <button onClick={() => { setEditing(null); setIsNew(false); setSaveError(null); }} className="p-2 rounded-lg hover:bg-white/20 transition-colors text-white/80 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {saveError && (
+                <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-3 text-sm text-red-700 dark:text-red-400 font-medium flex items-center justify-between">
+                  <span>{saveError}</span>
+                  <button onClick={() => setSaveError(null)} className="p-1 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-lg transition-colors">
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div>
-                  <label className="text-sm font-bold text-slate-700 dark:text-slate-300 block mb-1.5">التصنيف</label>
-                  <input
-                    type="text"
-                    value={editing.category || ""}
-                    onChange={(e) => setEditing({ ...editing, category: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-white"
-                    placeholder="مثال: الشحن، المدفوعات..."
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-bold text-slate-700 dark:text-slate-300 block mb-1.5">المحتوى</label>
-                  <textarea
-                    rows={10}
-                    value={editing.content || ""}
-                    onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/20 resize-none text-slate-800 dark:text-white"
-                    placeholder="اكتب محتوى المقال هنا... سيستخدمه سند في الإجابة على أسئلة العملاء"
-                  />
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editing.is_published ?? true}
-                    onChange={(e) => setEditing({ ...editing, is_published: e.target.checked })}
-                    className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20"
-                  />
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">نشر المقال (مرئي لسند)</span>
+              )}
+              <div>
+                <label className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  العنوان <span className="text-red-500">*</span>
                 </label>
+                <input
+                  type="text"
+                  value={editing.title || ""}
+                  onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 text-slate-800 dark:text-white transition-all"
+                  placeholder="عنوان المقال..."
+                  autoFocus
+                />
               </div>
-              <div className="p-5 border-t border-slate-100 dark:border-slate-700 flex gap-3 shrink-0">
-                <button
-                  onClick={handleSave}
-                  disabled={!editing.title || !editing.content || createArticle.isPending || updateArticle.isPending}
-                  className="flex-1 bg-primary text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {createArticle.isPending || updateArticle.isPending ? "جاري الحفظ..." : "حفظ"}
-                </button>
-                <button
-                  onClick={() => { setEditing(null); setIsNew(false); }}
-                  className="px-6 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
-                >
-                  إلغاء
-                </button>
+              <div>
+                <label className="text-sm font-bold text-slate-700 dark:text-slate-300 block mb-1.5">التصنيف</label>
+                <input
+                  type="text"
+                  value={editing.category || ""}
+                  onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 text-slate-800 dark:text-white transition-all"
+                  placeholder="مثال: الشحن، المدفوعات..."
+                />
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              <div>
+                <label className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  المحتوى <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={8}
+                  value={editing.content || ""}
+                  onChange={(e) => setEditing({ ...editing, content: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 resize-none text-slate-800 dark:text-white transition-all"
+                  placeholder="اكتب محتوى المقال هنا... سيستخدمه سند في الإجابة على أسئلة العملاء"
+                />
+              </div>
+              <label className="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-primary/30 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={editing.is_published ?? true}
+                  onChange={(e) => setEditing({ ...editing, is_published: e.target.checked })}
+                  className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20"
+                />
+                <div>
+                  <span className="text-sm font-bold text-slate-700 dark:text-slate-300 block">نشر المقال</span>
+                  <span className="text-xs text-slate-400">اجعله مرئياً لسند لاستخدامه في الردود</span>
+                </div>
+              </label>
+            </div>
+            <div className="p-4 border-t border-slate-100 dark:border-slate-700 flex gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
+              <button
+                onClick={() => { setEditing(null); setIsNew(false); setSaveError(null); }}
+                className="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors border border-slate-200 dark:border-slate-600"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={!editing.title || !editing.content || createArticle.isPending || updateArticle.isPending}
+                className="flex-1 bg-gradient-to-l from-primary to-[#FF7A52] text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all disabled:opacity-50 disabled:shadow-none"
+              >
+                {createArticle.isPending || updateArticle.isPending ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> جاري الحفظ...</>
+                ) : (
+                  <><Save className="w-4 h-4" /> حفظ المقال</>
+                )}
+              </button>
+            </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

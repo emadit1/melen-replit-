@@ -3,7 +3,7 @@ import { useListTickets, useUpdateTicketStatus, useCreateTicket, useUpdateTicket
 import type { Ticket, Note, User, Department, UpdateTicketRequest, CreateTicketRequest } from "@workspace/api-client-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Filter, Plus, X, Clock, Send, Ticket as TicketIcon, Sparkles, Brain, MessageSquarePlus, FileText, Smile, Frown, Meh, Copy, Check, CheckSquare, Square, Users, ExternalLink, AtSign, Edit3 } from "lucide-react";
+import { Search, Filter, Plus, X, Clock, Send, Ticket as TicketIcon, Sparkles, Brain, MessageSquarePlus, FileText, Smile, Frown, Meh, Copy, Check, CheckSquare, Square, Users, ExternalLink, AtSign, Edit3, UserPlus, Building2, Paperclip, AlertTriangle, Timer } from "lucide-react";
 import { formatRelativeTime, getStatusColor, getStatusLabel, getPriorityLabel, cn, getPriorityColor } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import { useLocation } from "wouter";
@@ -43,6 +43,11 @@ export default function Tickets() {
   const [mentionCursorPos, setMentionCursorPos] = useState(0);
   const [editingField, setEditingField] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [noteType, setNoteType] = useState<"internal" | "public">("internal");
+  const [showFilters, setShowFilters] = useState(false);
+  const [filterPriority, setFilterPriority] = useState<string>("");
+  const [filterDepartment, setFilterDepartment] = useState<number | undefined>(undefined);
+  const [filterAssignedTo, setFilterAssignedTo] = useState<number | undefined>(undefined);
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -52,6 +57,10 @@ export default function Tickets() {
     const selected = params.get("selected");
     if (selected) {
       setSelectedTicketId(parseInt(selected));
+    }
+    const searchParam = params.get("search");
+    if (searchParam) {
+      setSearch(searchParam);
     }
   }, []);
 
@@ -92,7 +101,10 @@ export default function Tickets() {
 
   const { data, isLoading, refetch } = useListTickets({ 
     status: activeTab || undefined,
-    search: search || undefined
+    search: search || undefined,
+    priority: filterPriority || undefined,
+    department_id: filterDepartment,
+    assigned_to: filterAssignedTo,
   });
 
   const updateStatusMutation = useUpdateTicketStatus();
@@ -110,6 +122,12 @@ export default function Tickets() {
   const { data: ticketNotes, refetch: refetchNotes } = useQuery({
     queryKey: ["ticket-notes", selectedTicketId],
     queryFn: () => apiFetch<Note[]>(`/tickets/${selectedTicketId}/notes`),
+    enabled: !!selectedTicketId,
+  });
+
+  const { data: ticketAttachments } = useQuery<{ id: number; file_name: string; file_url: string; file_type: string | null; uploaded_by_name: string | null; created_at: string }[]>({
+    queryKey: ["ticket-attachments", selectedTicketId],
+    queryFn: () => apiFetch(`/tickets/${selectedTicketId}/attachments`),
     enabled: !!selectedTicketId,
   });
 
@@ -265,7 +283,7 @@ export default function Tickets() {
 
   const handleSendNote = () => {
     if (!noteText.trim() || !selectedTicketId) return;
-    addNoteMutation.mutate({ content: noteText, type: "internal" });
+    addNoteMutation.mutate({ content: noteText, type: noteType });
   };
 
   const navigateToInbox = (phone?: string | null) => {
@@ -282,6 +300,19 @@ export default function Tickets() {
   );
 
   const notesList: Note[] = Array.isArray(ticketNotes) ? ticketNotes : [];
+  const attachmentsList = Array.isArray(ticketAttachments) ? ticketAttachments : [];
+
+  const slaInfo = (() => {
+    if (!selectedTicket?.sla_deadline) return null;
+    const deadline = new Date(selectedTicket.sla_deadline);
+    const now = new Date();
+    const diffMs = deadline.getTime() - now.getTime();
+    const diffHrs = Math.floor(Math.abs(diffMs) / 3600000);
+    const diffMins = Math.floor((Math.abs(diffMs) % 3600000) / 60000);
+    const isOverdue = diffMs < 0;
+    const isWarning = !isOverdue && diffMs < 4 * 3600000;
+    return { deadline, diffHrs, diffMins, isOverdue, isWarning };
+  })();
 
   return (
     <div className="h-full flex flex-col relative -mx-4 md:-mx-6 lg:-mx-8 -my-4 md:-my-6 lg:-my-8">
@@ -390,11 +421,85 @@ export default function Tickets() {
                 className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 ps-9 pe-4 text-sm focus:ring-2 focus:ring-primary/20 outline-none transition-all"
               />
             </div>
-            <button className="p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition-colors">
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={cn(
+                "p-2.5 border rounded-xl transition-colors relative",
+                showFilters || filterPriority || filterDepartment || filterAssignedTo
+                  ? "bg-primary/10 border-primary/30 text-primary"
+                  : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100"
+              )}
+            >
               <Filter className="w-4 h-4" />
+              {(filterPriority || filterDepartment || filterAssignedTo) && (
+                <span className="absolute -top-1 -end-1 w-3 h-3 bg-primary rounded-full border-2 border-white dark:border-slate-800" />
+              )}
             </button>
           </div>
         </div>
+
+        <AnimatePresence>
+          {showFilters && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-4 mb-4 flex flex-wrap items-end gap-4">
+                <div className="min-w-[140px]">
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">الأولوية</label>
+                  <select
+                    value={filterPriority}
+                    onChange={e => setFilterPriority(e.target.value)}
+                    className="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">الكل</option>
+                    <option value="low">منخفضة</option>
+                    <option value="normal">عادية</option>
+                    <option value="high">عالية</option>
+                    <option value="urgent">عاجلة</option>
+                  </select>
+                </div>
+                <div className="min-w-[140px]">
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">القسم</label>
+                  <select
+                    value={filterDepartment ?? ""}
+                    onChange={e => setFilterDepartment(e.target.value ? parseInt(e.target.value) : undefined)}
+                    className="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">الكل</option>
+                    {departments.map((d: Department) => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-[140px]">
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">الموظف المعين</label>
+                  <select
+                    value={filterAssignedTo ?? ""}
+                    onChange={e => setFilterAssignedTo(e.target.value ? parseInt(e.target.value) : undefined)}
+                    className="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">الكل</option>
+                    {usersList.map((u: User) => (
+                      <option key={u.id} value={u.id}>{u.full_name}</option>
+                    ))}
+                  </select>
+                </div>
+                {(filterPriority || filterDepartment || filterAssignedTo) && (
+                  <button
+                    onClick={() => { setFilterPriority(""); setFilterDepartment(undefined); setFilterAssignedTo(undefined); }}
+                    className="text-xs font-bold text-red-500 hover:text-red-600 px-3 py-2 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-colors flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" />
+                    مسح الفلاتر
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="flex-1 flex overflow-hidden px-4 md:px-6 lg:px-8 pb-4 md:pb-6 lg:pb-8">
@@ -542,6 +647,24 @@ export default function Tickets() {
                     </div>
                   </div>
 
+                  {slaInfo && selectedTicket.status !== "closed" && selectedTicket.status !== "resolved" && (
+                    <div className={cn(
+                      "flex items-center gap-3 p-3 rounded-xl border text-sm font-bold",
+                      slaInfo.isOverdue
+                        ? "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400"
+                        : slaInfo.isWarning
+                          ? "bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400"
+                          : "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
+                    )}>
+                      {slaInfo.isOverdue ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <Timer className="w-4 h-4 shrink-0" />}
+                      <div className="flex-1 min-w-0">
+                        <span>{slaInfo.isOverdue ? "تجاوز SLA" : "SLA"}: </span>
+                        <span className="font-black">{slaInfo.diffHrs}س {slaInfo.diffMins}د</span>
+                        <span className="text-xs font-medium opacity-75 ms-2">{slaInfo.isOverdue ? "متأخرة" : "متبقي"}</span>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-3">
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                       تعديل الحقول
@@ -582,6 +705,28 @@ export default function Tickets() {
                           <option value="urgent">عاجلة</option>
                         </select>
                       </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block flex items-center gap-1"><UserPlus className="w-3 h-3" /> الموظف المسؤول</label>
+                        <select
+                          value={selectedTicket.assigned_to || ""}
+                          onChange={(e) => handleUpdateField("assigned_to" as keyof UpdateTicketRequest, e.target.value ? parseInt(e.target.value) : null)}
+                          className="w-full text-sm px-2 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none cursor-pointer"
+                        >
+                          <option value="">غير معيّن</option>
+                          {usersList.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 mb-1 block flex items-center gap-1"><Building2 className="w-3 h-3" /> القسم</label>
+                        <select
+                          value={selectedTicket.department_id || ""}
+                          onChange={(e) => handleUpdateField("department_id" as keyof UpdateTicketRequest, e.target.value ? parseInt(e.target.value) : null)}
+                          className="w-full text-sm px-2 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none cursor-pointer"
+                        >
+                          <option value="">بدون قسم</option>
+                          {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -617,6 +762,30 @@ export default function Tickets() {
                       </div>
                     )}
                   </div>
+
+                  {attachmentsList.length > 0 && (
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <Paperclip className="w-3 h-3" />
+                        المرفقات ({attachmentsList.length})
+                      </h4>
+                      <div className="space-y-1.5">
+                        {attachmentsList.map((a) => (
+                          <a
+                            key={a.id}
+                            href={a.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg px-3 py-2 hover:border-primary/30 transition-colors group"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-slate-400 group-hover:text-primary shrink-0" />
+                            <span className="flex-1 truncate font-medium text-slate-700 dark:text-slate-300">{a.file_name}</span>
+                            <span className="text-[10px] text-slate-400">{a.uploaded_by_name}</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
@@ -724,14 +893,31 @@ export default function Tickets() {
                       ))}
                     </div>
                   )}
+                  <div className="flex gap-2 mb-2">
+                    <button
+                      onClick={() => setNoteType("internal")}
+                      className={cn("text-xs font-bold px-3 py-1.5 rounded-lg transition-colors", noteType === "internal" ? "bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700")}
+                    >
+                      ملاحظة داخلية
+                    </button>
+                    <button
+                      onClick={() => setNoteType("public")}
+                      className={cn("text-xs font-bold px-3 py-1.5 rounded-lg transition-colors", noteType === "public" ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700")}
+                    >
+                      رد للعميل
+                    </button>
+                  </div>
                   <div className="flex gap-2 items-end">
                     <textarea
                       ref={noteTextareaRef}
                       value={noteText}
                       onChange={handleNoteTextChange}
-                      placeholder="أضف ملاحظة داخلية... (@ لإشارة موظف)"
+                      placeholder={noteType === "internal" ? "أضف ملاحظة داخلية... (@ لإشارة موظف)" : "اكتب رداً للعميل..."}
                       rows={2}
-                      className="flex-1 text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-primary/20 resize-none min-h-[44px]"
+                      className={cn(
+                        "flex-1 text-sm px-3 py-2 rounded-xl border bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:ring-2 resize-none min-h-[44px]",
+                        noteType === "internal" ? "border-amber-200 dark:border-amber-500/30 focus:ring-amber-200/30" : "border-emerald-200 dark:border-emerald-500/30 focus:ring-emerald-200/30"
+                      )}
                     />
                     <button
                       type="button"

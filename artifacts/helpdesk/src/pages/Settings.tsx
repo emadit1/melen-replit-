@@ -1,9 +1,20 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2, Upload, X, Pipette } from "lucide-react";
+import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2, Upload, X, Pipette, Plus, Edit3, Trash2, Save } from "lucide-react";
 import { useGetSettings, useUpdateSettings, useSendWaTestMessage } from "@workspace/api-client-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { useTour } from "@/context/TourContext";
 import { apiFetch } from "@/lib/api";
+
+interface CannedResponse {
+  id: number;
+  title: string;
+  content: string;
+  category: string | null;
+  is_shared: boolean;
+  created_by: number;
+  created_at: string;
+}
 
 type TabId = "general" | "brand" | "hours" | "whatsapp" | "canned" | "security";
 
@@ -53,6 +64,31 @@ export default function Settings() {
   const [testError, setTestError] = useState("");
 
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const qc = useQueryClient();
+
+  const { data: cannedResponses = [] } = useQuery<CannedResponse[]>({
+    queryKey: ["canned-responses"],
+    queryFn: () => apiFetch("/canned-responses"),
+    enabled: activeTab === "canned",
+  });
+  const [editingCanned, setEditingCanned] = useState<Partial<CannedResponse> | null>(null);
+  const [isNewCanned, setIsNewCanned] = useState(false);
+
+  const saveCannedMutation = useMutation({
+    mutationFn: (data: Partial<CannedResponse>) => {
+      if (data.id) {
+        const { id, ...body } = data;
+        return apiFetch(`/canned-responses/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+      }
+      return apiFetch("/canned-responses", { method: "POST", body: JSON.stringify(data) });
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["canned-responses"] }); setEditingCanned(null); setIsNewCanned(false); },
+  });
+
+  const deleteCannedMutation = useMutation({
+    mutationFn: (id: number) => apiFetch(`/canned-responses/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["canned-responses"] }),
+  });
 
   useEffect(() => {
     if (settings) {
@@ -492,9 +528,105 @@ export default function Settings() {
           )}
 
           {activeTab === "canned" && (
-            <section className="space-y-4">
-              <h4 className="font-bold text-slate-700 dark:text-slate-300 text-sm">الردود الجاهزة</h4>
-              <p className="text-sm text-slate-500">قريباً - سيتم إضافة إدارة الردود الجاهزة هنا</p>
+            <section className="space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-bold text-slate-700 dark:text-slate-300 text-sm">الردود الجاهزة</h4>
+                  <p className="text-xs text-slate-400 mt-0.5">ردود سريعة جاهزة يستخدمها فريق الدعم</p>
+                </div>
+                <button
+                  onClick={() => { setEditingCanned({ title: "", content: "", category: "", is_shared: true }); setIsNewCanned(true); }}
+                  className="bg-primary text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm hover:bg-primary/90 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  رد جديد
+                </button>
+              </div>
+
+              {editingCanned && (
+                <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-500 mb-1">العنوان *</label>
+                      <input
+                        type="text"
+                        value={editingCanned.title || ""}
+                        onChange={e => setEditingCanned({ ...editingCanned, title: e.target.value })}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                        placeholder="مثال: ترحيب"
+                        autoFocus
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-500 mb-1">التصنيف</label>
+                      <input
+                        type="text"
+                        value={editingCanned.category || ""}
+                        onChange={e => setEditingCanned({ ...editingCanned, category: e.target.value })}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"
+                        placeholder="مثال: عام، شحن، مرتجعات"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">المحتوى *</label>
+                    <textarea
+                      rows={3}
+                      value={editingCanned.content || ""}
+                      onChange={e => setEditingCanned({ ...editingCanned, content: e.target.value })}
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                      placeholder="نص الرد الجاهز..."
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={editingCanned.is_shared ?? true} onChange={e => setEditingCanned({ ...editingCanned, is_shared: e.target.checked })} className="w-4 h-4 rounded border-slate-300 text-primary" />
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">مشترك مع كل الفريق</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <button onClick={() => { setEditingCanned(null); setIsNewCanned(false); }} className="px-4 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors">إلغاء</button>
+                      <button
+                        onClick={() => editingCanned && saveCannedMutation.mutate(editingCanned)}
+                        disabled={!editingCanned.title?.trim() || !editingCanned.content?.trim() || saveCannedMutation.isPending}
+                        className="bg-primary text-white px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 disabled:opacity-50 hover:bg-primary/90 transition-colors"
+                      >
+                        {saveCannedMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        حفظ
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {cannedResponses.length === 0 && !editingCanned ? (
+                <div className="text-center py-12 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                  <Key className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                  <p className="text-sm font-bold text-slate-500">لا توجد ردود جاهزة بعد</p>
+                  <p className="text-xs text-slate-400 mt-1">أضف ردوداً سريعة لتسهيل عمل فريق الدعم</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {cannedResponses.map(cr => (
+                    <div key={cr.id} className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-xl p-4 flex items-start justify-between gap-3 group hover:border-primary/20 transition-colors">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-bold text-sm text-slate-800 dark:text-white">{cr.title}</span>
+                          {cr.category && <span className="text-[10px] px-2 py-0.5 bg-slate-100 dark:bg-slate-700 rounded-full text-slate-500 font-medium">{cr.category}</span>}
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{cr.content}</p>
+                      </div>
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                        <button onClick={() => { setEditingCanned({ ...cr }); setIsNewCanned(false); }} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-primary transition-colors">
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => { if (confirm("حذف هذا الرد؟")) deleteCannedMutation.mutate(cr.id); }} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition-colors">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
         </div>

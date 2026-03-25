@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useGetSettings } from "@workspace/api-client-react";
@@ -7,7 +6,6 @@ import type { Notification, Settings as SettingsType } from "@workspace/api-clie
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { formatRelativeTime } from "@/lib/utils";
 import { 
   LayoutDashboard, 
   Ticket, 
@@ -66,6 +64,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains("dark"));
+  const [globalSearch, setGlobalSearch] = useState("");
   const queryClient = useQueryClient();
 
   const { data: settingsData } = useGetSettings();
@@ -195,14 +194,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="relative hidden md:block w-64">
+            <form className="relative hidden md:block w-64" onSubmit={(e) => { e.preventDefault(); if (globalSearch.trim()) { navigate(`/tickets?search=${encodeURIComponent(globalSearch.trim())}`); setGlobalSearch(""); } }}>
               <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-4 text-slate-400" />
               <input 
-                type="text" 
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="ابحث عن تذكرة، عميل..." 
                 className="w-full bg-slate-100 dark:bg-slate-800 border-none rounded-full py-2.5 ps-10 pe-4 text-sm focus:ring-2 focus:ring-primary/20 focus:bg-white dark:focus:bg-slate-900 transition-all outline-none text-slate-700 dark:text-slate-200"
               />
-            </div>
+            </form>
 
             <button 
               onClick={toggleDarkMode}

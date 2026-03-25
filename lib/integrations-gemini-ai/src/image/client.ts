@@ -1,22 +1,26 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_BASE_URL must be set. Did you forget to provision the Gemini AI integration?",
-  );
-}
+const isProd = process.env.NODE_ENV === "production";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+const baseUrl =
+  process.env.AI_INTEGRATIONS_GEMINI_BASE_URL?.trim() ||
+  (!isProd ? "https://generativelanguage.googleapis.com" : "");
+
+const apiKey =
+  process.env.AI_INTEGRATIONS_GEMINI_API_KEY?.trim() ||
+  (!isProd ? "dev-placeholder-not-for-production" : "");
+
+if (isProd && (!baseUrl || !apiKey)) {
   throw new Error(
-    "AI_INTEGRATIONS_GEMINI_API_KEY must be set. Did you forget to provision the Gemini AI integration?",
+    "AI_INTEGRATIONS_GEMINI_BASE_URL and AI_INTEGRATIONS_GEMINI_API_KEY must be set in production.",
   );
 }
 
 export const ai = new GoogleGenAI({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+  apiKey,
   httpOptions: {
     apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+    baseUrl,
   },
 });
 

@@ -1,21 +1,29 @@
 import { GoogleGenAI } from "@google/genai";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
+const isProd = process.env.NODE_ENV === "production";
+
+const apiKey =
+  process.env.AI_INTEGRATIONS_GEMINI_API_KEY?.trim() ||
+  (!isProd ? "dev-placeholder-not-for-production" : "");
+
+const customBaseUrl = process.env.AI_INTEGRATIONS_GEMINI_BASE_URL?.trim();
+
+if (isProd && !apiKey) {
   throw new Error(
-    "AI_INTEGRATIONS_GEMINI_BASE_URL must be set. Did you forget to provision the Gemini AI integration?",
+    "AI_INTEGRATIONS_GEMINI_API_KEY must be set in production.",
   );
 }
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_API_KEY must be set. Did you forget to provision the Gemini AI integration?",
+if (!isProd && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+  // eslint-disable-next-line no-console -- dev-only notice
+  console.warn(
+    "[gemini] Using placeholder API config — set AI_INTEGRATIONS_GEMINI_API_KEY for AI features (تذاكر/مساعد ذكي).",
   );
 }
 
 export const ai = new GoogleGenAI({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
-  },
+  apiKey,
+  ...(customBaseUrl
+    ? { httpOptions: { baseUrl: customBaseUrl } }
+    : {}),
 });

@@ -27,6 +27,7 @@ export default function Departments() {
   const [form, setForm] = useState<DeptForm>(defaultForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const openCreate = () => {
     setForm(defaultForm);
@@ -53,7 +54,7 @@ export default function Departments() {
       await refetch();
       setShowModal(false);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : "فشل حفظ القسم");
     } finally {
       setSaving(false);
     }
@@ -61,12 +62,13 @@ export default function Departments() {
 
   const handleDelete = async (id: number) => {
     try {
+      setActionError(null);
       await deleteMutation.mutateAsync({ id });
       await refetch();
       setConfirmDeleteId(null);
       setSelectedDeptId(null);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : "فشل حذف القسم");
     }
   };
 
@@ -77,6 +79,12 @@ export default function Departments() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {actionError && (
+        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-3 text-sm text-red-700 dark:text-red-400 font-medium flex items-center justify-between">
+          <span>{actionError}</span>
+          <button onClick={() => setActionError(null)} className="p-1 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-lg"><X className="w-4 h-4" /></button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
           <h2 className="text-2xl font-black text-slate-800 dark:text-white">الأقسام</h2>

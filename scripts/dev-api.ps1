@@ -14,4 +14,5 @@ $env:PORT = if ($env:PORT) { $env:PORT } else { "8080" }
 $env:NODE_ENV = "development"
 
 Write-Host "Starting API on port $($env:PORT)..." -ForegroundColor Cyan
-corepack pnpm --filter ./artifacts/api-server exec tsx ./src/index.ts
+Set-Location (Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts\api-server")
+corepack pnpm exec tsx ./src/index.ts

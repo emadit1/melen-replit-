@@ -34,7 +34,7 @@ router.get("/email/settings", authMiddleware, requireRole("admin"), async (req, 
 router.patch("/email/settings", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const body = req.body;
+    const body = req.body ?? {};
 
     const updateData: Record<string, unknown> = { updated_at: new Date() };
 
@@ -49,10 +49,26 @@ router.patch("/email/settings", authMiddleware, requireRole("admin"), async (req
     if (body.smtp_password !== undefined) updateData.email_smtp_password = body.smtp_password;
     if (body.enabled !== undefined) updateData.email_enabled = body.enabled;
 
-    await db.update(settings).set(updateData).where(eq(settings.company_id, companyId));
+    const [existing] = await db
+      .select({ id: settings.id })
+      .from(settings)
+      .where(eq(settings.company_id, companyId));
+
+    if (!existing) {
+      await db.insert(settings).values({
+        company_id: companyId,
+        ...updateData,
+      });
+    } else {
+      await db
+        .update(settings)
+        .set(updateData)
+        .where(eq(settings.company_id, companyId));
+    }
 
     return res.json({ message: "تم حفظ إعدادات البريد الإلكتروني" });
   } catch (e: any) {
+    console.error("[email/settings PATCH]", e);
     return res.status(500).json({ message: e.message });
   }
 });

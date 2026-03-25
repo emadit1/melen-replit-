@@ -6,6 +6,34 @@ import { authMiddleware, requireRole } from "../middleware/auth";
 
 const router: IRouter = Router();
 
+function toIsoSafe(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string" || typeof value === "number") {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function kbErrorPayload(e: unknown, defaultAr: string): { message: string; detail?: string } {
+  const raw = e instanceof Error ? e.message : String(e);
+  const code = e && typeof e === "object" && "code" in e ? String((e as { code?: string }).code) : "";
+  const missingTable =
+    code === "42P01" ||
+    raw.includes("does not exist") ||
+    raw.includes("relation") && raw.includes("knowledge_base");
+  if (missingTable) {
+    return {
+      message:
+        "جدول قاعدة المعرفة غير موجود. من جذر المشروع نفّذ: corepack pnpm --filter @workspace/db push",
+    };
+  }
+  if (process.env.NODE_ENV !== "production") {
+    return { message: defaultAr, detail: raw };
+  }
+  return { message: defaultAr };
+}
+
 router.get("/knowledge-base/articles", authMiddleware, async (req, res) => {
   try {
     const companyId = req.user!.company_id;
@@ -15,13 +43,16 @@ router.get("/knowledge-base/articles", authMiddleware, async (req, res) => {
       .where(eq(knowledgeBaseArticles.company_id, companyId))
       .orderBy(desc(knowledgeBaseArticles.updated_at));
 
-    return res.json(articles.map((a) => ({
-      ...a,
-      created_at: a.created_at.toISOString(),
-      updated_at: a.updated_at.toISOString(),
-    })));
+    return res.json(
+      articles.map((a) => ({
+        ...a,
+        created_at: toIsoSafe(a.created_at),
+        updated_at: toIsoSafe(a.updated_at),
+      })),
+    );
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[knowledge-base/articles GET]", e);
+    return res.status(500).json(kbErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -41,11 +72,12 @@ router.post("/knowledge-base/articles", authMiddleware, requireRole("admin", "su
 
     return res.status(201).json({
       ...article,
-      created_at: article.created_at.toISOString(),
-      updated_at: article.updated_at.toISOString(),
+      created_at: toIsoSafe(article.created_at),
+      updated_at: toIsoSafe(article.updated_at),
     });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[knowledge-base/articles POST]", e);
+    return res.status(500).json(kbErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -71,11 +103,12 @@ router.patch("/knowledge-base/articles/:id", authMiddleware, requireRole("admin"
 
     return res.json({
       ...updated,
-      created_at: updated.created_at.toISOString(),
-      updated_at: updated.updated_at.toISOString(),
+      created_at: toIsoSafe(updated.created_at),
+      updated_at: toIsoSafe(updated.updated_at),
     });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[knowledge-base/articles PATCH]", e);
+    return res.status(500).json(kbErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -93,7 +126,8 @@ router.delete("/knowledge-base/articles/:id", authMiddleware, requireRole("admin
 
     return res.json({ message: "تم حذف المقال" });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[knowledge-base/articles DELETE]", e);
+    return res.status(500).json(kbErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -106,13 +140,16 @@ router.get("/knowledge-base/files", authMiddleware, async (req, res) => {
       .where(eq(knowledgeBaseFiles.company_id, companyId))
       .orderBy(desc(knowledgeBaseFiles.created_at));
 
-    return res.json(files.map((f) => ({
-      ...f,
-      content_text: undefined,
-      created_at: f.created_at.toISOString(),
-    })));
+    return res.json(
+      files.map((f) => ({
+        ...f,
+        content_text: undefined,
+        created_at: toIsoSafe(f.created_at),
+      })),
+    );
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[knowledge-base/files GET]", e);
+    return res.status(500).json(kbErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 

@@ -187,6 +187,8 @@ async function callGemini(prompt: string, systemPrompt: string | undefined, mode
     config.responseMimeType = "application/json";
   }
 
+  console.log("[callGemini] model:", model, "jsonMode:", jsonMode, "contentsLen:", contents.length);
+
   const response = await ai.models.generateContent({
     model,
     contents,

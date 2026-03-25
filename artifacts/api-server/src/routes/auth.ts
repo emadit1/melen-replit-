@@ -17,6 +17,15 @@ function toIsoString(value: unknown): string {
   return new Date().toISOString();
 }
 
+/** المتصفح يفتح الروابط بـ GET — تسجيل الدخول فعلياً بـ POST فقط */
+router.get("/auth/login", (_req, res) => {
+  res.status(405).setHeader("Allow", "POST").json({
+    message:
+      "تسجيل الدخول يتم بـ POST فقط (ليس بفتح الرابط في المتصفح). استخدم شاشة الدخول في التطبيق أو أرسل JSON يحتوي email و password.",
+    example: "curl -X POST http://127.0.0.1:8080/api/auth/login -H \"Content-Type: application/json\" -d \"{\\\"email\\\":\\\"...\\\",\\\"password\\\":\\\"...\\\"}\"",
+  });
+});
+
 router.post("/auth/login", async (req, res) => {
   try {
     const body = LoginBody.parse(req.body);
@@ -128,6 +137,13 @@ function slugFromCompanyName(name: string): string {
   if (base.length > 0) return base.slice(0, 120);
   return `company-${Date.now()}`;
 }
+
+router.get("/auth/setup", (_req, res) => {
+  res.status(405).setHeader("Allow", "POST").json({
+    message:
+      "الإعداد الأولي يتم بـ POST فقط. افتح صفحة /setup في الواجهة أو أرسل JSON (company_name, full_name, email, password).",
+  });
+});
 
 router.post("/auth/setup", async (req, res) => {
   try {

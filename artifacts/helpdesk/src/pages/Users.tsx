@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useListUsers, useUpdateUser, useDeleteUser, useCreateUser, useListDepartments } from "@workspace/api-client-react";
 import type { User, Department, UpdateUserRequest, CreateUserRequest } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Search, MoreHorizontal, ShieldCheck, UserCog, Mail, Briefcase, ChevronDown, Edit, Trash, Lock, X, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Plus, Search, MoreHorizontal, ShieldCheck, UserCog, Mail, Briefcase, ChevronDown, Edit, Trash, X, Loader2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type RoleFilter = "all" | "admin" | "supervisor" | "agent";
@@ -39,6 +39,7 @@ export default function Users() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const deptList = (departments || []) as Department[];
 
@@ -81,8 +82,9 @@ export default function Users() {
       await updateMutation.mutateAsync({ id: editingUser.id, data });
       await refetch();
       setEditModal(false);
+      setActionError(null);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : "فشل تحديث المستخدم");
     } finally {
       setSaving(false);
     }
@@ -102,8 +104,9 @@ export default function Users() {
       await createMutation.mutateAsync({ data: createData });
       await refetch();
       setCreateModal(false);
+      setActionError(null);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : "فشل إنشاء المستخدم");
     } finally {
       setSaving(false);
     }
@@ -114,8 +117,9 @@ export default function Users() {
       await deleteMutation.mutateAsync({ id });
       await refetch();
       setDeleteConfirmId(null);
+      setActionError(null);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : "فشل حذف المستخدم");
     }
   };
 
@@ -193,6 +197,12 @@ export default function Users() {
 
   return (
     <div className="max-w-7xl mx-auto h-full flex flex-col">
+      {actionError && (
+        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-3 mb-4 text-sm text-red-700 dark:text-red-400 font-medium flex items-center justify-between shrink-0">
+          <span>{actionError}</span>
+          <button onClick={() => setActionError(null)} className="p-1 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-lg"><X className="w-4 h-4" /></button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 shrink-0">
         <div>
           <h2 className="text-2xl font-black text-slate-800 dark:text-white">المستخدمين</h2>

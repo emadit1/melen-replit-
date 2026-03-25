@@ -76,6 +76,10 @@ export default function Login() {
 
         <div className="space-y-2">
           <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">البريد الإلكتروني</label>
+          <p className="text-[11px] text-slate-500 leading-snug">
+            تسجيل الدخول يكون بـ<strong className="text-slate-400"> البريد الإلكتروني</strong> وليس اسم مستخدم منفصل (مثال:{" "}
+            <span className="font-mono text-slate-400" dir="ltr">admin@melen.sa</span>).
+          </p>
           <div className="relative group">
             <Mail className="absolute start-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-primary transition-colors" />
             <input
@@ -85,7 +89,7 @@ export default function Login() {
               className="w-full rounded-xl border border-white/10 bg-[#0c1220] py-3.5 ps-11 pe-4 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-primary/40 focus:ring-2 focus:ring-primary/20 transition-all text-left font-sans"
               dir="ltr"
               placeholder="name@company.com"
-              autoComplete="email"
+              autoComplete="username"
               required
             />
           </div>

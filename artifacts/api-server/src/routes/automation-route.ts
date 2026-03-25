@@ -57,10 +57,16 @@ router.get("/automation/rules", authMiddleware, requireRole("admin", "supervisor
 router.post("/automation/rules", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const { name, description, trigger_type, conditions, actions, enabled, priority } = req.body;
+    const body =
+      req.body != null && typeof req.body === "object" ? req.body : {};
+    const { name, description, trigger_type, conditions, actions, enabled, priority } =
+      body as Record<string, unknown>;
 
     if (!name || !trigger_type) {
-      return res.status(400).json({ message: "الاسم ونوع المحفز مطلوبان" });
+      return res.status(400).json({
+        message:
+          "الاسم ونوع المحفز مطلوبان. أرسل JSON في Body مع Header: Content-Type: application/json",
+      });
     }
 
     const validTriggers = [

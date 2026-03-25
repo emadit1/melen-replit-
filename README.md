@@ -6,14 +6,24 @@
 - pnpm (`corepack enable` ثم يتوفّر `pnpm`)
 - PostgreSQL محلي أو Docker
 
-## إعداد قاعدة البيانات (مرة واحدة)
+## إعداد قاعدة البيانات (مرة واحدة — **ضروري** قبل الإعداد/الدخول)
 
-من جذر المشروع:
+1. أنشئ قاعدة باسم `helpdesk` في PostgreSQL (أو أي اسم وتعدّل الرابط).
+2. من جذر المشروع، **بنفس `DATABASE_URL` الذي يستخدمه الـ API**:
 
 ```powershell
-# 1) أنشئ قاعدة باسم helpdesk في PostgreSQL، ثم طبّق الجداول:
+$env:DATABASE_URL = "postgresql://postgres:YOUR_PASSWORD@localhost:5432/helpdesk"
 corepack pnpm --filter @workspace/db push
 ```
+
+أو:
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres:YOUR_PASSWORD@localhost:5432/helpdesk"
+.\scripts\db-push.ps1
+```
+
+بدون هذه الخطوة يظهر خطأ مثل: `Failed query: select ... from "companies"`.
 
 ## تشغيل المشروع محلياً (Windows PowerShell)
 
@@ -59,3 +69,10 @@ corepack pnpm --filter ./artifacts/helpdesk dev
 
 - إذا ظهرت أخطاء عن جداول مفقودة، تأكد من تنفيذ `pnpm --filter @workspace/db push`.
 - `JWT_SECRET` مطلوب في الإنتاج؛ في التطوير يُستخدم افتراضي غير آمن مع تحذير في الـ console إن لم تضبطه.
+
+## توثيق إضافي
+
+- **الواجهة بدون أنماط (Tailwind لا يظهر) محلياً:** [docs/FRONTEND_STYLING_TROUBLESHOOTING.md](docs/FRONTEND_STYLING_TROUBLESHOOTING.md)
+- **ميزات الـ Backend ومسارات الـ API وقائمة اختبار يدوية:** [docs/BACKEND_API_FEATURES.md](docs/BACKEND_API_FEATURES.md)
+- **شاشة بيضاء / تحميل لا ينتهي عند فتح `/api/...` في المتصفح:** [docs/API_TROUBLESHOOTING.md](docs/API_TROUBLESHOOTING.md)
+- **قائمة كل عناوين الـ API جاهزة لـ Postman (مع التوكن):** [docs/API_ENDPOINTS_URLS.md](docs/API_ENDPOINTS_URLS.md)

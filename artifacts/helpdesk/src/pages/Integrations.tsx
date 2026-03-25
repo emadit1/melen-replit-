@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
-import { Webhook, Key, Globe, Code, Plus, Trash2, Copy, Eye, EyeOff, ToggleLeft, ToggleRight, ExternalLink, MessageSquare, Mail, Star, ShoppingBag, Save, CheckCircle, AlertCircle } from "lucide-react";
+import { Webhook, Key, Globe, Code, Plus, Trash2, Copy, Eye, EyeOff, ToggleLeft, ToggleRight, MessageSquare, Mail, Star, ShoppingBag, Save, CheckCircle, AlertCircle } from "lucide-react";
 
 type Tab = "webhooks" | "api-keys" | "portal" | "widget" | "email" | "google-reviews" | "salla";
 
@@ -402,13 +402,19 @@ function EmailSettings() {
 
 function SallaSettings() {
   const queryClient = useQueryClient();
-  const { data: settingsData } = useQuery({
+  const { data: settingsData } = useQuery<Record<string, unknown>>({
     queryKey: ["settings"],
     queryFn: () => apiFetch("/settings"),
   });
 
   const [token, setToken] = useState("");
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (settingsData?.salla_token && !token) {
+      setToken("••••••••");
+    }
+  }, [settingsData]);
 
   const saveMutation = useMutation({
     mutationFn: (body: any) => apiFetch("/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
@@ -472,13 +478,19 @@ function SallaSettings() {
 
 function GoogleReviewsTab() {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading } = useQuery<any>({
     queryKey: ["google-reviews"],
     queryFn: () => apiFetch("/google-reviews"),
   });
 
   const [placeId, setPlaceId] = useState("");
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (data?.place_id && !placeId) {
+      setPlaceId(data.place_id);
+    }
+  }, [data]);
 
   const saveMutation = useMutation({
     mutationFn: (body: any) => apiFetch("/google-reviews/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),

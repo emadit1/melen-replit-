@@ -15,7 +15,7 @@ import { formatRelativeTime, getStatusColor, getStatusLabel } from "@/lib/utils"
 import { Link } from "wouter";
 import { apiFetch } from "@/lib/api";
 
-type WidgetId = "kpis" | "dept-chart" | "status-pie" | "recent-tickets" | "trends" | "backlog" | "spike";
+type WidgetId = "kpis" | "dept-chart" | "status-pie" | "recent-tickets" | "trends" | "backlog" | "spike" | "sla-compliance";
 
 interface WidgetDef {
   id: WidgetId;
@@ -32,13 +32,14 @@ const ALL_WIDGETS: WidgetDef[] = [
   { id: "status-pie", label: "حالة التذاكر", description: "رسم دائري لحالات التذاكر", defaultVisible: true },
   { id: "trends", label: "حجم التذاكر اليومي", description: "اتجاه التذاكر الواردة والمحلولة", defaultVisible: true, span: 2 },
   { id: "backlog", label: "التذاكر المتراكمة", description: "عمر التذاكر المفتوحة", defaultVisible: true },
+  { id: "sla-compliance", label: "التزام SLA", description: "نسبة الالتزام بمستوى الخدمة حسب القسم", defaultVisible: true },
   { id: "recent-tickets", label: "أحدث التذاكر", description: "آخر التذاكر المضافة", defaultVisible: true, span: 3 },
 ];
 
 const DEFAULT_ORDER = ALL_WIDGETS.filter(w => w.defaultVisible).map(w => w.id);
 
 export default function Dashboard() {
-  const { data: stats, isLoading, refetch } = useGetDashboardStats();
+  const { data: stats, isLoading, refetch } = useGetDashboardStats({ query: { refetchInterval: 60000 } });
   const { data: ticketsData } = useListTickets({ limit: 5 });
   const queryClient = useQueryClient();
 
@@ -90,6 +91,12 @@ export default function Dashboard() {
     queryKey: ["dash-spike"],
     queryFn: () => apiFetch<any>("/reports/spike-check"),
     enabled: localWidgets.includes("spike"),
+  });
+
+  const { data: slaData } = useQuery({
+    queryKey: ["dash-sla"],
+    queryFn: () => apiFetch<{ by_department: { name: string; total: number; met: number; breached: number }[] }>("/reports/sla"),
+    enabled: localWidgets.includes("sla-compliance"),
   });
 
   const toggleWidget = useCallback((id: WidgetId) => {
@@ -321,6 +328,42 @@ export default function Dashboard() {
             </div>
           </motion.div>
         );
+
+      case "sla-compliance": {
+        const slaDepts = slaData?.by_department || [];
+        const slaTotal = slaDepts.reduce((s, d) => s + d.total, 0);
+        const slaMet = slaDepts.reduce((s, d) => s + d.met, 0);
+        const slaRate = slaTotal > 0 ? Math.round((slaMet / slaTotal) * 100) : 0;
+        return (
+          <motion.div
+            key="sla-compliance"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+            className="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col"
+          >
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-base font-bold text-slate-800 dark:text-white">التزام SLA</h3>
+              <span className={`text-2xl font-black ${slaRate >= 80 ? "text-emerald-500" : slaRate >= 50 ? "text-amber-500" : "text-red-500"}`}>{slaRate}%</span>
+            </div>
+            <div className="flex-1 space-y-3">
+              {slaDepts.map((d, i) => {
+                const rate = d.total > 0 ? Math.round((d.met / d.total) * 100) : 0;
+                return (
+                  <div key={i} className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-slate-500 w-24 text-end truncate">{d.name}</span>
+                    <div className="flex-1 h-3 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${rate}%`, backgroundColor: rate >= 80 ? "#10B981" : rate >= 50 ? "#F59E0B" : "#DC2626" }} />
+                    </div>
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300 w-12 text-end">{d.met}/{d.total}</span>
+                  </div>
+                );
+              })}
+              {!slaDepts.length && <p className="text-xs text-slate-400 text-center py-4">لا توجد بيانات SLA بعد</p>}
+            </div>
+          </motion.div>
+        );
+      }
 
       case "recent-tickets":
         return (

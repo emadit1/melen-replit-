@@ -1,0 +1,26 @@
+databases:
+  - name: helpdesk-db
+    plan: free
+    databaseName: helpdesk
+    user: helpdesk_user
+
+services:
+  - type: web
+    plan: free
+    name: helpdesk-app
+    runtime: node
+    buildCommand: chmod +x render-build.sh && ./render-build.sh
+    startCommand: node artifacts/api-server/dist/index.cjs
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: helpdesk-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_INTEGRATIONS_GEMINI_API_KEY
+        sync: false
+      - key: NODE_VERSION
+        value: "20"

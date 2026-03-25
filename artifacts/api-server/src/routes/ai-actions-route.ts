@@ -7,6 +7,14 @@ import { routeAIRequest } from "../services/ai-router";
 
 const router: IRouter = Router();
 
+function aiRouteErrorPayload(e: unknown, defaultMessageAr: string): { message: string; detail?: string } {
+  const detail = e instanceof Error ? e.message : typeof e === "string" ? e : undefined;
+  if (process.env.NODE_ENV !== "production" && detail) {
+    return { message: defaultMessageAr, detail };
+  }
+  return { message: defaultMessageAr };
+}
+
 async function getKnowledgeContext(companyId: number): Promise<string> {
   const articles = await db
     .select({ title: knowledgeBaseArticles.title, content: knowledgeBaseArticles.content })
@@ -62,7 +70,8 @@ router.post("/ai/classify", authMiddleware, async (req, res) => {
       return res.json({ raw: response.text, provider: response.provider, model: response.model });
     }
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في التصنيف" });
+    console.error("[ai/classify]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في التصنيف"));
   }
 });
 
@@ -119,7 +128,8 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
       return res.json({ suggested_reply: response.text, confidence: "medium", provider: response.provider, model: response.model });
     }
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/suggest-reply]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -151,7 +161,8 @@ router.post("/ai/summarize", authMiddleware, async (req, res) => {
 
     return res.json({ summary: response.text, provider: response.provider, model: response.model });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/summarize]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -184,7 +195,8 @@ router.post("/ai/sentiment", authMiddleware, async (req, res) => {
       return res.json({ sentiment: "neutral", label_ar: "محايد", score: 50, provider: response.provider });
     }
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/sentiment]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -203,7 +215,8 @@ router.post("/ai/improve-text", authMiddleware, async (req, res) => {
 
     return res.json({ improved_text: response.text, provider: response.provider, model: response.model });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/improve-text]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -222,7 +235,8 @@ router.post("/ai/translate", authMiddleware, async (req, res) => {
 
     return res.json({ translated_text: response.text, provider: response.provider, model: response.model });
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/translate]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 
@@ -254,7 +268,8 @@ router.post("/ai/detect-escalation", authMiddleware, async (req, res) => {
       return res.json({ needs_escalation: false, reason: "", provider: response.provider });
     }
   } catch (e: unknown) {
-    return res.status(500).json({ message: "حدث خطأ في معالجة الطلب" });
+    console.error("[ai/detect-escalation]", e);
+    return res.status(500).json(aiRouteErrorPayload(e, "حدث خطأ في معالجة الطلب"));
   }
 });
 

@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetDashboardStats } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Send, Plus, MessageCircle, Trash2, Sparkles, Pin, PinOff, AlertTriangle, Ticket, Clock, TrendingUp } from "lucide-react";
+import { Bot, Send, Plus, MessageCircle, Trash2, Sparkles, Pin, PinOff, AlertTriangle, Ticket, Clock, TrendingUp, Menu, X, Loader2 } from "lucide-react";
 import { apiFetch, apiStream } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
@@ -31,6 +31,7 @@ export default function Copilot() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [showMobileSidebar, setShowMobileSidebar] = useState(false);
 
   const { data: stats } = useGetDashboardStats();
 
@@ -154,14 +155,21 @@ export default function Copilot() {
   return (
     <div className="h-full flex flex-col relative -mx-4 md:-mx-6 lg:-mx-8 -my-4 md:-my-6 lg:-my-8">
       <div className="flex flex-1 overflow-hidden">
-        <aside className="hidden md:flex w-72 flex-col bg-white dark:bg-slate-800 border-e border-slate-200 dark:border-slate-700 shrink-0">
-          <div className="p-4 border-b border-slate-100 dark:border-slate-700">
+        {showMobileSidebar && (
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 md:hidden" onClick={() => setShowMobileSidebar(false)} />
+        )}
+        <aside className={`${showMobileSidebar ? "fixed inset-y-0 end-0 z-50 w-72 shadow-2xl" : "hidden"} md:static md:flex w-72 flex-col bg-white dark:bg-slate-800 border-e border-slate-200 dark:border-slate-700 shrink-0`}>
+          <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2">
             <button
-              onClick={() => createConversation.mutate()}
-              className="w-full bg-gradient-to-r from-primary to-[#FF7A52] text-white px-4 py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all text-sm"
+              onClick={() => { createConversation.mutate(); setShowMobileSidebar(false); }}
+              disabled={createConversation.isPending}
+              className="flex-1 bg-gradient-to-r from-primary to-[#FF7A52] text-white px-4 py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all text-sm disabled:opacity-50"
             >
-              <Plus className="w-4 h-4" />
+              {createConversation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
               محادثة جديدة
+            </button>
+            <button onClick={() => setShowMobileSidebar(false)} className="md:hidden p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500">
+              <X className="w-5 h-5" />
             </button>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
@@ -175,7 +183,7 @@ export default function Copilot() {
                 }`}
               >
                 <button
-                  onClick={() => setActiveConvId(conv.id)}
+                  onClick={() => { setActiveConvId(conv.id); setShowMobileSidebar(false); }}
                   className={`flex-1 text-start px-4 py-3 text-sm truncate ${
                     activeConvId === conv.id
                       ? "text-primary font-bold"
@@ -212,8 +220,11 @@ export default function Copilot() {
         </aside>
 
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="h-16 border-b border-slate-200 dark:border-slate-700 flex items-center px-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shrink-0">
+          <div className="h-16 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shrink-0">
             <div className="flex items-center gap-3">
+              <button onClick={() => setShowMobileSidebar(true)} className="md:hidden p-2 -ms-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 transition-colors">
+                <Menu className="w-5 h-5" />
+              </button>
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-[#FF7A52] flex items-center justify-center">
                 <Sparkles className="w-4 h-4 text-white" />
               </div>
@@ -222,6 +233,14 @@ export default function Copilot() {
                 <p className="text-xs text-slate-500">مساعدك الذكي في نظام ميلن</p>
               </div>
             </div>
+            <button
+              onClick={() => { createConversation.mutate(); }}
+              disabled={createConversation.isPending}
+              className="md:hidden bg-primary text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+            >
+              {createConversation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
+              جديدة
+            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4">

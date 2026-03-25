@@ -8,7 +8,7 @@ import {
 import {
   Download, Calendar, Clock, Users, Target,
   AlertTriangle, BarChart3, Layers, Shield, ChevronDown,
-  FileText, Flame, ArrowUpRight, ArrowDownRight, Minus, RefreshCw, Eye
+  FileText, Flame, ArrowUpRight, ArrowDownRight, Minus, RefreshCw
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
