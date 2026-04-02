@@ -10,8 +10,19 @@ const router: IRouter = Router();
 
 function parseDateRange(req: any) {
   const companyId = req.user!.company_id;
-  const dateFrom = req.query.date_from ? new Date(req.query.date_from as string) : (() => { const d = new Date(); d.setDate(d.getDate() - 30); d.setHours(0, 0, 0, 0); return d; })();
-  const dateTo = req.query.date_to ? new Date(req.query.date_to as string) : new Date();
+  const fromQ = req.query.date_from as string | undefined;
+  const toQ = req.query.date_to as string | undefined;
+
+  // Same calendar day (YYYY-MM-DD): full local day bounds — matches single-day report filter from the UI.
+  if (fromQ && toQ && fromQ === toQ && /^\d{4}-\d{2}-\d{2}$/.test(fromQ)) {
+    const [y, m, d] = fromQ.split("-").map(Number);
+    const dateFrom = new Date(y, m - 1, d, 0, 0, 0, 0);
+    const dateTo = new Date(y, m - 1, d, 23, 59, 59, 999);
+    return { companyId, dateFrom, dateTo };
+  }
+
+  const dateFrom = fromQ ? new Date(fromQ) : (() => { const d = new Date(); d.setDate(d.getDate() - 30); d.setHours(0, 0, 0, 0); return d; })();
+  const dateTo = toQ ? new Date(toQ) : new Date();
   dateFrom.setHours(0, 0, 0, 0);
   dateTo.setHours(23, 59, 59, 999);
   return { companyId, dateFrom, dateTo };
@@ -310,10 +321,14 @@ router.get("/reports/comparison", authMiddleware, async (req, res) => {
     const companyId = req.user!.company_id;
     const scope = getScopeFilter(req);
     const scopeClause = sql.raw(scopeSQL("tickets", scope));
-    const p1From = new Date(req.query.p1_from as string || new Date(Date.now() - 7 * 86400000).toISOString());
-    const p1To = new Date(req.query.p1_to as string || new Date().toISOString());
-    const p2From = new Date(req.query.p2_from as string || new Date(Date.now() - 14 * 86400000).toISOString());
-    const p2To = new Date(req.query.p2_to as string || new Date(Date.now() - 7 * 86400000).toISOString());
+    const p1From = new Date((req.query.p1_from as string) || new Date(Date.now() - 7 * 86400000).toISOString());
+    const p1To = new Date((req.query.p1_to as string) || new Date().toISOString());
+    const p2From = new Date((req.query.p2_from as string) || new Date(Date.now() - 14 * 86400000).toISOString());
+    const p2To = new Date((req.query.p2_to as string) || new Date(Date.now() - 7 * 86400000).toISOString());
+    p1From.setHours(0, 0, 0, 0);
+    p1To.setHours(23, 59, 59, 999);
+    p2From.setHours(0, 0, 0, 0);
+    p2To.setHours(23, 59, 59, 999);
 
     const result = await db.execute(sql`
       WITH p1 AS (

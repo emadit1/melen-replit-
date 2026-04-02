@@ -11,6 +11,8 @@
   "dependencies": {
     "@types/imap": "^0.8.43",
     "@workspace/api-zod": "workspace:*",
+    "@workspace/company-profile": "workspace:*",
+    "@workspace/department-permissions": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/integrations-gemini-ai": "workspace:*",
     "bcryptjs": "^3.0.3",
@@ -24,7 +26,8 @@
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.2",
     "pdfkit": "^0.18.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",

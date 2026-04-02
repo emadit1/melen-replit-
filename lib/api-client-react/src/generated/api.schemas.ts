@@ -55,10 +55,13 @@ export interface User {
   role: UserRole;
   department_id?: number | null;
   department_name?: string | null;
+  /** صلاحيات القسم المرتبطة — المدير (admin) يتجاوزها ويملك كل الصلاحيات */
+  department_permissions?: string[] | null;
   avatar_url?: string | null;
   is_active?: boolean;
   phone_visible?: boolean;
   dark_mode?: boolean;
+  company_slug?: string | null;
   created_at?: string;
 }
 
@@ -111,6 +114,7 @@ export type TicketChannel = (typeof TicketChannel)[keyof typeof TicketChannel];
 
 export const TicketChannel = {
   whatsapp: "whatsapp",
+  telegram: "telegram",
   email: "email",
   phone: "phone",
   social: "social",
@@ -171,6 +175,8 @@ export interface Ticket {
   created_at: string;
   updated_at?: string;
   notes_count?: number | null;
+  /** من سجل التدقيق — من أنشأ التذكرة */
+  created_by_name?: string | null;
 }
 
 export interface TicketListResponse {
@@ -185,6 +191,7 @@ export type CreateTicketRequestChannel =
 
 export const CreateTicketRequestChannel = {
   whatsapp: "whatsapp",
+  telegram: "telegram",
   email: "email",
   phone: "phone",
   social: "social",
@@ -233,6 +240,7 @@ export type UpdateTicketRequestChannel =
 
 export const UpdateTicketRequestChannel = {
   whatsapp: "whatsapp",
+  telegram: "telegram",
   email: "email",
   phone: "phone",
   social: "social",
@@ -306,7 +314,7 @@ export interface CreateNoteRequest {
   type: CreateNoteRequestType;
 }
 
-export type DepartmentPermissions = { [key: string]: unknown } | null;
+export type DepartmentPermissions = string[] | null;
 
 export interface Department {
   id: number;
@@ -320,24 +328,20 @@ export interface Department {
   created_at?: string;
 }
 
-export type CreateDepartmentRequestPermissions = { [key: string]: unknown };
-
 export interface CreateDepartmentRequest {
   name: string;
   icon?: string;
   color?: string;
   description?: string;
-  permissions?: CreateDepartmentRequestPermissions;
+  permissions?: string[];
 }
-
-export type UpdateDepartmentRequestPermissions = { [key: string]: unknown };
 
 export interface UpdateDepartmentRequest {
   name?: string;
   icon?: string;
   color?: string;
   description?: string;
-  permissions?: UpdateDepartmentRequestPermissions;
+  permissions?: string[];
 }
 
 export interface Notification {

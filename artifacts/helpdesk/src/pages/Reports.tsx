@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -29,11 +29,24 @@ const PRESETS = [
   { label: "٩٠ يوم", days: 90 },
 ];
 
+const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
 const DAY_NAMES = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 function dateStr(d: Date) {
   return d.toISOString().split("T")[0];
+}
+
+function localDateStr(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function daysInMonth(year: number, month1to12: number) {
+  return new Date(year, month1to12, 0).getDate();
 }
 
 function Card({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
@@ -67,22 +80,62 @@ export default function Reports() {
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [preset, setPreset] = useState(30);
   const [showPresets, setShowPresets] = useState(false);
+  const [filterMode, setFilterMode] = useState<"preset" | "singleDay">("preset");
 
-  const dateFrom = useMemo(() => {
+  const [pickYear, setPickYear] = useState(() => new Date().getFullYear());
+  const [pickMonth, setPickMonth] = useState(() => new Date().getMonth() + 1);
+  const [pickDay, setPickDay] = useState(() => new Date().getDate());
+
+  useEffect(() => {
+    const max = daysInMonth(pickYear, pickMonth);
+    setPickDay((d) => (d > max ? max : d));
+  }, [pickYear, pickMonth]);
+
+  const presetDateFrom = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - preset);
     return dateStr(d);
   }, [preset]);
-  const dateTo = useMemo(() => dateStr(new Date()), []);
+  const presetDateTo = useMemo(() => dateStr(new Date()), []);
 
-  const prevFrom = useMemo(() => {
+  const presetPrevFrom = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - preset * 2);
     return dateStr(d);
   }, [preset]);
-  const prevTo = dateFrom;
+
+  const singleDayStr = useMemo(
+    () => localDateStr(new Date(pickYear, pickMonth - 1, pickDay)),
+    [pickYear, pickMonth, pickDay]
+  );
+
+  const prevSingleDayStr = useMemo(() => {
+    const d = new Date(pickYear, pickMonth - 1, pickDay);
+    d.setDate(d.getDate() - 1);
+    return localDateStr(d);
+  }, [pickYear, pickMonth, pickDay]);
+
+  const dateFrom = filterMode === "singleDay" ? singleDayStr : presetDateFrom;
+  const dateTo = filterMode === "singleDay" ? singleDayStr : presetDateTo;
+  const prevFrom = filterMode === "singleDay" ? prevSingleDayStr : presetPrevFrom;
+  const prevTo = filterMode === "singleDay" ? prevSingleDayStr : presetDateFrom;
 
   const qp = `date_from=${dateFrom}&date_to=${dateTo}`;
+
+  const filterButtonLabel =
+    filterMode === "singleDay"
+      ? new Date(pickYear, pickMonth - 1, pickDay).toLocaleDateString("ar-SA-u-ca-gregory", {
+          weekday: "short",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      : `آخر ${PRESETS.find((p) => p.days === preset)?.label || `${preset} يوم`}`;
+
+  const yearOptions = useMemo(() => {
+    const y = new Date().getFullYear();
+    return Array.from({ length: 9 }, (_, i) => y - 4 + i);
+  }, []);
 
   const { data: overview, isLoading: loadingOverview } = useQuery({
     queryKey: ["reports-overview", qp],
@@ -227,24 +280,88 @@ export default function Reports() {
         <div className="flex gap-2 w-full sm:w-auto">
           <div className="relative">
             <button
+              type="button"
               onClick={() => setShowPresets(!showPresets)}
-              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all text-sm shadow-sm"
+              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all text-sm shadow-sm max-w-[min(100%,280px)]"
             >
-              <Calendar className="w-4 h-4" />
-              آخر {PRESETS.find(p => p.days === preset)?.label || `${preset} يوم`}
-              <ChevronDown className="w-3 h-3" />
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span className="truncate">{filterButtonLabel}</span>
+              <ChevronDown className="w-3 h-3 shrink-0" />
             </button>
             {showPresets && (
-              <div className="absolute top-full mt-1 end-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-20 min-w-[140px] overflow-hidden">
-                {PRESETS.map(p => (
+              <div className="absolute top-full mt-1 end-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-20 min-w-[min(100vw-2rem,300px)] max-w-[320px] overflow-hidden p-2 space-y-2">
+                <p className="text-[10px] font-bold text-slate-400 px-2 pt-1">فترة زمنية</p>
+                {PRESETS.map((p) => (
                   <button
                     key={p.days}
-                    onClick={() => { setPreset(p.days); setShowPresets(false); }}
-                    className={`w-full px-4 py-2.5 text-sm font-bold text-start hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors ${preset === p.days ? "text-primary bg-primary/5" : "text-slate-600 dark:text-slate-300"}`}
+                    type="button"
+                    onClick={() => {
+                      setFilterMode("preset");
+                      setPreset(p.days);
+                      setShowPresets(false);
+                    }}
+                    className={`w-full px-3 py-2 text-sm font-bold text-start rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors ${filterMode === "preset" && preset === p.days ? "text-primary bg-primary/5" : "text-slate-600 dark:text-slate-300"}`}
                   >
                     آخر {p.label}
                   </button>
                 ))}
+                <div className="border-t border-slate-100 dark:border-slate-700 pt-2 mt-1">
+                  <p className="text-[10px] font-bold text-slate-400 px-2 mb-2">يوم محدد</p>
+                  <div className="grid grid-cols-3 gap-2 px-1 pb-1">
+                    <select
+                      value={pickYear}
+                      onChange={(e) => {
+                        setFilterMode("singleDay");
+                        setPickYear(Number(e.target.value));
+                      }}
+                      className="w-full text-sm font-bold rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 py-2 px-1"
+                      dir="ltr"
+                    >
+                      {yearOptions.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={pickMonth}
+                      onChange={(e) => {
+                        setFilterMode("singleDay");
+                        setPickMonth(Number(e.target.value));
+                      }}
+                      className="w-full text-sm font-bold rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 py-2 px-1 col-span-2"
+                    >
+                      {MONTHS_AR.map((name, i) => (
+                        <option key={i + 1} value={i + 1}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="col-span-3 text-[10px] font-bold text-slate-500 px-0.5">اليوم</label>
+                    <select
+                      value={pickDay}
+                      onChange={(e) => {
+                        setFilterMode("singleDay");
+                        setPickDay(Number(e.target.value));
+                      }}
+                      className="col-span-3 w-full text-sm font-bold rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 py-2 px-2"
+                      dir="ltr"
+                    >
+                      {Array.from({ length: daysInMonth(pickYear, pickMonth) }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPresets(false)}
+                    className="w-full mt-2 py-2 rounded-lg bg-primary/10 text-primary text-sm font-bold hover:bg-primary/15"
+                  >
+                    تطبيق ({singleDayStr})
+                  </button>
+                </div>
               </div>
             )}
           </div>

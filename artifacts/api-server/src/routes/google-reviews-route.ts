@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { settings } from "@workspace/db";
+import { settings, settingsGooglePlacePartial } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { authMiddleware, requireRole } from "../middleware/auth";
 

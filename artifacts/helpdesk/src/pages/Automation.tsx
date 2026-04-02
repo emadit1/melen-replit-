@@ -102,14 +102,14 @@ export default function Automation() {
   const [newActionKey, setNewActionKey] = useState("");
   const isAdmin = user?.role === "admin";
 
-  const { data: rulesData, isLoading } = useQuery({
+  const { data: rulesData, isLoading } = useQuery<{ rules: unknown[] }>({
     queryKey: ["automation-rules"],
-    queryFn: () => apiFetch("/automation/rules"),
+    queryFn: () => apiFetch<{ rules: unknown[] }>("/automation/rules"),
   });
 
-  const { data: templatesData } = useQuery({
+  const { data: templatesData } = useQuery<{ templates: unknown[] }>({
     queryKey: ["automation-templates"],
-    queryFn: () => apiFetch("/automation/templates"),
+    queryFn: () => apiFetch<{ templates: unknown[] }>("/automation/templates"),
   });
 
   const saveMutation = useMutation({
@@ -134,7 +134,8 @@ export default function Automation() {
   });
 
   const runMutation = useMutation({
-    mutationFn: () => apiFetch("/automation/run", { method: "POST" }),
+    mutationFn: () =>
+      apiFetch<{ results?: { rule: string; affected?: number }[] }>("/automation/run", { method: "POST" }),
   });
 
   const rawRules = rulesData?.rules || [];

@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useListWaMessages, useGetWaConversation, useListUsers } from "@workspace/api-client-react";
+import { useListUsers } from "@workspace/api-client-react";
 import type { WaMessage, User } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Search, Send, CheckCircle2, UserCircle, MoreVertical, MessageCircle, Lock, ArrowRight, Ticket as TicketIcon, UserCog, Briefcase, FlaskConical, Loader2, CheckCheck, X, Plus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search, Send, CheckCircle2, UserCircle, MoreVertical, MessageCircle, Lock, ArrowRight, Ticket as TicketIcon, UserCog, Briefcase, FlaskConical, Loader2, CheckCheck, X, Plus, Bot } from "lucide-react";
 import { formatRelativeTime, cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
 import { apiFetch } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 function formatTime(iso: string) {
   try {
@@ -14,6 +15,17 @@ function formatTime(iso: string) {
   } catch {
     return "";
   }
+}
+
+interface ConversationRow {
+  phone: string;
+  name?: string | null;
+  last_message?: string | null;
+  last_message_time?: string | null;
+  unread_count?: number;
+  conv_status?: string | null;
+  assigned_to?: number | null;
+  assigned_to_name?: string | null;
 }
 
 function formatDateHeader(iso: string) {
@@ -29,9 +41,27 @@ function formatDateHeader(iso: string) {
   }
 }
 
+type InboxChannel = "whatsapp" | "telegram";
+
 export default function Inbox() {
-  const { data: conversations, isLoading } = useListWaMessages();
+  const [channel, setChannel] = useState<InboxChannel>("whatsapp");
   const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const { data: waConversations, isLoading: waLoading } = useQuery({
+    queryKey: ["wa-messages"],
+    queryFn: () => apiFetch<ConversationRow[]>("/wa/messages"),
+    enabled: channel === "whatsapp",
+  });
+  const { data: tgConversations, isLoading: tgLoading } = useQuery({
+    queryKey: ["telegram-messages"],
+    queryFn: () => apiFetch<ConversationRow[]>("/telegram/messages"),
+    enabled: channel === "telegram",
+  });
+
+  const conversations = channel === "whatsapp" ? waConversations : tgConversations;
+  const isLoading = channel === "whatsapp" ? waLoading : tgLoading;
+
   const [selectedConv, setSelectedConv] = useState<string | null>(null);
   const [msgText, setMsgText] = useState("");
   const [sending, setSending] = useState(false);
@@ -44,12 +74,26 @@ export default function Inbox() {
   const [creatingTicket, setCreatingTicket] = useState(false);
   const [showAssignDropdown, setShowAssignDropdown] = useState(false);
   const [assigningTo, setAssigningTo] = useState<number | null>(null);
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  const [convStatusLoading, setConvStatusLoading] = useState(false);
+  const [convertTicketError, setConvertTicketError] = useState<string | null>(null);
   const navigate = navigateWouter;
 
-  const { data: chatMessages, isLoading: chatLoading } = useGetWaConversation(
-    selectedConv ?? "",
-    { query: { enabled: !!selectedConv, refetchInterval: 5000 } },
-  );
+  const { data: waChatMessages, isLoading: waChatLoading } = useQuery({
+    queryKey: ["wa-messages", selectedConv],
+    queryFn: () => apiFetch<WaMessage[]>(`/wa/messages/${encodeURIComponent(selectedConv!)}`),
+    enabled: channel === "whatsapp" && !!selectedConv,
+    refetchInterval: 5000,
+  });
+  const { data: tgChatMessages, isLoading: tgChatLoading } = useQuery({
+    queryKey: ["telegram-messages", selectedConv],
+    queryFn: () => apiFetch<WaMessage[]>(`/telegram/messages/${encodeURIComponent(selectedConv!)}`),
+    enabled: channel === "telegram" && !!selectedConv,
+    refetchInterval: 5000,
+  });
+
+  const chatMessages = channel === "whatsapp" ? waChatMessages : tgChatMessages;
+  const chatLoading = channel === "whatsapp" ? waChatLoading : tgChatLoading;
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -59,12 +103,22 @@ export default function Inbox() {
     if (chatMessages && chatMessages.length > 0) scrollToBottom();
   }, [chatMessages, scrollToBottom]);
 
+  useEffect(() => {
+    setSelectedConv(null);
+  }, [channel]);
+
   const handleSimulate = async () => {
     setSimulating(true);
     try {
-      const result = await apiFetch<{ from_number: string }>("/wa/simulate-incoming", { method: "POST" });
-      await queryClient.invalidateQueries({ queryKey: [`/api/wa/messages`] });
-      if (result?.from_number) setSelectedConv(result.from_number);
+      if (channel === "whatsapp") {
+        const result = await apiFetch<{ from_number: string }>("/wa/simulate-incoming", { method: "POST" });
+        await queryClient.invalidateQueries({ queryKey: ["wa-messages"] });
+        if (result?.from_number) setSelectedConv(result.from_number);
+      } else {
+        const result = await apiFetch<{ chat_id?: string }>("/telegram/simulate-incoming", { method: "POST" });
+        await queryClient.invalidateQueries({ queryKey: ["telegram-messages"] });
+        if (result?.chat_id != null && result.chat_id !== "") setSelectedConv(String(result.chat_id));
+      }
     } catch (e) {
       console.error("Simulate failed:", e);
     } finally {
@@ -72,50 +126,107 @@ export default function Inbox() {
     }
   };
 
-  const handleSend = async () => {
+  const handleSend = useCallback(async () => {
     if (!msgText.trim() || !selectedConv || sending) return;
     const text = msgText.trim();
     setMsgText("");
     setSending(true);
     try {
-      await apiFetch("/wa/send", {
-        method: "POST",
-        body: JSON.stringify({ phone: selectedConv, message: text }),
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [`/api/wa/messages/${selectedConv}`] }),
-        queryClient.invalidateQueries({ queryKey: [`/api/wa/messages`] }),
-      ]);
+      if (channel === "whatsapp") {
+        await apiFetch("/wa/send", {
+          method: "POST",
+          body: JSON.stringify({ phone: selectedConv, message: text }),
+        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["wa-messages", selectedConv] }),
+          queryClient.invalidateQueries({ queryKey: ["wa-messages"] }),
+        ]);
+      } else {
+        const tgResult = await apiFetch<{ warning?: string }>("/telegram/send", {
+          method: "POST",
+          body: JSON.stringify({ chat_id: String(selectedConv), message: text }),
+        });
+        if (tgResult?.warning) {
+          toast({
+            title: "تم حفظ الرسالة في النظام",
+            description: `لم يُرسل عبر بوت تليجرام: ${tgResult.warning}`,
+          });
+        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["telegram-messages", selectedConv] }),
+          queryClient.invalidateQueries({ queryKey: ["telegram-messages"] }),
+        ]);
+      }
     } catch (e) {
       console.error("Send failed:", e);
       setMsgText(text);
     } finally {
       setSending(false);
     }
-  };
+  }, [msgText, selectedConv, sending, channel, queryClient]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  /** Enter يرسل؛ Shift+Enter سطر جديد. يدعم e.code وkeyCode لبعض لوحات المفاتيح العربية/ويندوز */
+  const handleComposerKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.shiftKey) return;
+      if (e.nativeEvent.isComposing) return;
+      const ne = e.nativeEvent as KeyboardEvent;
+      const isEnter =
+        e.key === "Enter" ||
+        e.code === "Enter" ||
+        e.code === "NumpadEnter" ||
+        ne.keyCode === 13;
+      if (!isEnter) return;
       e.preventDefault();
-      handleSend();
+      e.stopPropagation();
+      void handleSend();
+    },
+    [handleSend],
+  );
+
+  const { data: usersRaw } = useListUsers();
+  const usersList: User[] = Array.isArray(usersRaw)
+    ? usersRaw
+    : (usersRaw as unknown as { users?: User[] })?.users || [];
+
+  const handleToggleConversationStatus = async () => {
+    if (!selectedConv || convStatusLoading) return;
+    const next = selectedData?.conv_status === "closed" ? "open" : "closed";
+    setConvStatusLoading(true);
+    try {
+      const path =
+        channel === "whatsapp"
+          ? `/wa/conversations/${encodeURIComponent(selectedConv)}/status`
+          : `/telegram/conversations/${encodeURIComponent(selectedConv)}/status`;
+      await apiFetch(path, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      await queryClient.invalidateQueries({ queryKey: [channel === "whatsapp" ? "wa-messages" : "telegram-messages"] });
+      await queryClient.invalidateQueries({ queryKey: [channel === "whatsapp" ? "wa-messages" : "telegram-messages", selectedConv] });
+    } catch (e) {
+      console.error("Toggle conversation status failed:", e);
+    } finally {
+      setConvStatusLoading(false);
     }
   };
-
-  const { data: usersRaw } = useListUsers(undefined, { query: { enabled: showAssignDropdown } });
-  const usersList: User[] = Array.isArray(usersRaw) ? usersRaw : (usersRaw as { users?: User[] })?.users || [];
 
   const handleConvertToTicket = async () => {
     if (!selectedConv || creatingTicket) return;
     setCreatingTicket(true);
+    setConvertTicketError(null);
     try {
       const lastMessages = chatMessages?.slice(-5).map(m => m.body).join("\n") || "";
       const ticket = await apiFetch<{ id: number }>("/tickets", {
         method: "POST",
         body: JSON.stringify({
-          subject: `محادثة واتساب - ${selectedData?.name || selectedConv}`,
-          customer_name: selectedData?.name || "عميل واتساب",
+          subject:
+            channel === "telegram"
+              ? `محادثة تليجرام - ${selectedData?.name || selectedConv}`
+              : `محادثة واتساب - ${selectedData?.name || selectedConv}`,
+          customer_name: selectedData?.name || (channel === "telegram" ? "عميل تليجرام" : "عميل واتساب"),
           customer_phone: selectedConv,
-          channel: "whatsapp",
+          channel: channel === "telegram" ? "telegram" : "whatsapp",
           description: lastMessages || "تم التحويل من صندوق الوارد",
           priority: "normal",
         }),
@@ -126,6 +237,7 @@ export default function Inbox() {
       setShowCreateTicket(false);
     } catch (e) {
       console.error("Create ticket failed:", e);
+      setConvertTicketError(e instanceof Error ? e.message : "فشل إنشاء التذكرة");
     } finally {
       setCreatingTicket(false);
     }
@@ -135,12 +247,18 @@ export default function Inbox() {
     if (!selectedConv) return;
     setAssigningTo(userId);
     try {
-      await apiFetch(`/wa/conversations/${selectedConv}/assign`, {
+      const path =
+        channel === "whatsapp"
+          ? `/wa/conversations/${encodeURIComponent(selectedConv)}/assign`
+          : `/telegram/conversations/${encodeURIComponent(selectedConv)}/assign`;
+      await apiFetch(path, {
         method: "PATCH",
         body: JSON.stringify({ assigned_to: userId }),
       });
-      await queryClient.invalidateQueries({ queryKey: [`/api/wa/messages`] });
+      await queryClient.invalidateQueries({ queryKey: [channel === "whatsapp" ? "wa-messages" : "telegram-messages"] });
+      await queryClient.invalidateQueries({ queryKey: [channel === "whatsapp" ? "wa-messages" : "telegram-messages", selectedConv] });
       setShowAssignDropdown(false);
+      setShowHeaderMenu(false);
     } catch (e) {
       console.error("Assign failed:", e);
     } finally {
@@ -151,6 +269,9 @@ export default function Inbox() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const phone = params.get("phone");
+    const ch = params.get("channel");
+    if (ch === "telegram") setChannel("telegram");
+    if (ch === "whatsapp") setChannel("whatsapp");
     if (phone) setPendingPhone(phone);
   }, [location]);
 
@@ -237,6 +358,33 @@ export default function Inbox() {
       {/* Panel 1: Conversation List */}
       <div className={cn("w-full md:w-80 lg:w-96 flex-col border-e border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B1120] shrink-0", selectedConv ? "hidden md:flex" : "flex")}>
         <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 mb-4 border border-slate-200/80 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setChannel("whatsapp")}
+              className={cn(
+                "flex-1 py-2 rounded-lg text-xs font-bold transition-all",
+                channel === "whatsapp"
+                  ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
+                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300",
+              )}
+            >
+              واتساب
+            </button>
+            <button
+              type="button"
+              onClick={() => setChannel("telegram")}
+              className={cn(
+                "flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1",
+                channel === "telegram"
+                  ? "bg-white dark:bg-slate-700 text-sky-600 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300",
+              )}
+            >
+              <Bot className="w-3.5 h-3.5" />
+              تليجرام
+            </button>
+          </div>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-black text-slate-800 dark:text-white">صندوق الوارد</h2>
             <div className="flex items-center gap-2">
@@ -291,22 +439,22 @@ export default function Inbox() {
                 <div className="w-12 h-12 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center border-2 border-white dark:border-slate-800 shadow-sm overflow-hidden">
                   <UserCircle className="w-7 h-7 text-slate-400" />
                 </div>
-                {conv.unread_count > 0 && (
+                {(conv.unread_count ?? 0) > 0 && (
                   <span className="absolute -top-1 -end-1 w-5 h-5 bg-primary text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-md">
-                    {conv.unread_count}
+                    {conv.unread_count ?? 0}
                   </span>
                 )}
               </div>
               <div className="flex-1 min-w-0 flex flex-col justify-center">
                 <div className="flex justify-between items-center mb-1">
-                  <h4 className={cn("text-sm truncate", conv.unread_count > 0 ? "font-bold text-slate-900 dark:text-white" : "font-semibold text-slate-700 dark:text-slate-300")}>
+                  <h4 className={cn("text-sm truncate", (conv.unread_count ?? 0) > 0 ? "font-bold text-slate-900 dark:text-white" : "font-semibold text-slate-700 dark:text-slate-300")}>
                     {conv.name || conv.phone}
                   </h4>
-                  <span className={cn("text-[10px] whitespace-nowrap font-medium", conv.unread_count > 0 ? "text-primary font-bold" : "text-slate-500")}>
+                  <span className={cn("text-[10px] whitespace-nowrap font-medium", (conv.unread_count ?? 0) > 0 ? "text-primary font-bold" : "text-slate-500")}>
                     {formatRelativeTime(conv.last_message_time)}
                   </span>
                 </div>
-                <p className={cn("text-xs truncate max-w-[90%]", conv.unread_count > 0 ? "font-bold text-slate-800 dark:text-slate-200" : "text-slate-500")}>
+                <p className={cn("text-xs truncate max-w-[90%]", (conv.unread_count ?? 0) > 0 ? "font-bold text-slate-800 dark:text-slate-200" : "text-slate-500")}>
                   {conv.last_message}
                 </p>
               </div>
@@ -318,7 +466,11 @@ export default function Inbox() {
                 <MessageCircle className="w-8 h-8 text-slate-300 dark:text-slate-600" />
               </div>
               <p className="font-bold text-slate-700 dark:text-slate-300">لا توجد محادثات بعد</p>
-              <p className="text-xs text-slate-400 max-w-[200px] mx-auto">اربط واتساب أو اضغط "اختبار" لمحاكاة رسالة واردة</p>
+              <p className="text-xs text-slate-400 max-w-[200px] mx-auto">
+                {channel === "telegram"
+                  ? "اضبط البوت من الإعدادات أو اضغط اختبار لمحاكاة رسالة تليجرام"
+                  : 'اربط واتساب أو اضغط "اختبار" لمحاكاة رسالة واردة'}
+              </p>
               <button
                 onClick={handleSimulate}
                 disabled={simulating}
@@ -352,14 +504,95 @@ export default function Inbox() {
                   <p className="text-xs text-slate-500 font-medium" dir="ltr">{selectedConv}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1 md:gap-2">
-                <button className="px-3 py-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 text-xs font-bold rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors flex items-center gap-1.5 border border-emerald-200 dark:border-emerald-500/30">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">إغلاق</span>
+              <div className="flex items-center gap-1 md:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleConversationStatus}
+                  disabled={convStatusLoading}
+                  className={cn(
+                    "px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border",
+                    selectedData?.conv_status === "closed"
+                      ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/20"
+                      : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/20",
+                    convStatusLoading && "opacity-60 pointer-events-none",
+                  )}
+                >
+                  {convStatusLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{selectedData?.conv_status === "closed" ? "إعادة فتح" : "إغلاق"}</span>
                 </button>
-                <button className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors xl:hidden">
-                  <MoreVertical className="w-5 h-5" />
-                </button>
+                <div className="relative lg:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowHeaderMenu((v) => !v)}
+                    className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                    aria-expanded={showHeaderMenu}
+                    aria-haspopup="menu"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                  <AnimatePresence>
+                    {showHeaderMenu && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        className="absolute end-0 top-full mt-1 w-60 max-w-[85vw] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-[60] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConvertTicketError(null);
+                            setShowCreateTicket(true);
+                            setShowHeaderMenu(false);
+                          }}
+                          className="w-full text-start px-3 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 border-b border-slate-100 dark:border-slate-700"
+                        >
+                          <TicketIcon className="w-4 h-4 text-primary shrink-0" />
+                          تحويل لتذكرة دعم
+                        </button>
+                        <div className="px-2 py-2 border-b border-slate-100 dark:border-slate-700 max-h-48 overflow-y-auto">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase px-1 mb-1">تعيين لموظف</p>
+                          {usersList.length === 0 ? (
+                            <div className="text-xs text-slate-400 px-1 py-2">جاري التحميل...</div>
+                          ) : (
+                            usersList.map((u) => (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() => handleAssignTo(u.id)}
+                                disabled={assigningTo === u.id}
+                                className={cn(
+                                  "w-full text-start px-2 py-2 rounded-lg text-sm flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-700/50",
+                                  selectedData?.assigned_to === u.id && "bg-primary/5 text-primary font-bold",
+                                )}
+                              >
+                                <span className="truncate">{u.full_name}</span>
+                                {assigningTo === u.id ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : null}
+                                {selectedData?.assigned_to === u.id && assigningTo !== u.id ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />
+                                ) : null}
+                              </button>
+                            ))
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowHeaderMenu(false);
+                            void handleToggleConversationStatus();
+                          }}
+                          className="w-full text-start px-3 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        >
+                          {selectedData?.conv_status === "closed" ? "إعادة فتح المحادثة" : "إغلاق المحادثة"}
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             </div>
 
@@ -390,13 +623,17 @@ export default function Inbox() {
                 <textarea
                   value={msgText}
                   onChange={(e) => setMsgText(e.target.value)}
-                  onKeyDown={handleKeyDown}
+                  onKeyDown={handleComposerKeyDown}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="اكتب رسالتك هنا..."
                   className="flex-1 bg-transparent border-none outline-none resize-none max-h-32 min-h-[40px] py-2.5 px-3 text-[13px] md:text-sm text-slate-700 dark:text-slate-200"
                   rows={1}
                 />
                 <button
-                  onClick={handleSend}
+                  type="button"
+                  onClick={() => void handleSend()}
                   disabled={!msgText.trim() || sending}
                   className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition-all mb-0.5 shadow-md shadow-primary/20 shrink-0 active:scale-95"
                 >
@@ -416,15 +653,19 @@ export default function Inbox() {
         )}
       </div>
 
-      {/* Panel 3: Info */}
-      <div className="w-72 hidden xl:flex flex-col border-s border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+      {/* Panel 3: Info — يظهر من lg فما فوق؛ على الشاشات الأصغر تُستخدم قائمة ⋮ في رأس المحادثة */}
+      <div className="w-72 min-w-[18rem] max-w-full hidden lg:flex flex-col border-s border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 overflow-hidden">
         {selectedConv ? (
           <div className="flex-1 overflow-y-auto p-6 space-y-8">
             <div className="text-center pt-4">
               <div className="w-24 h-24 rounded-full bg-slate-100 dark:bg-slate-800 mx-auto mb-4 flex items-center justify-center border-4 border-slate-50 dark:border-slate-800/50 shadow-sm relative">
                 <UserCircle className="w-12 h-12 text-slate-400" />
                 <div className="absolute bottom-0 end-0 bg-white dark:bg-slate-900 rounded-full p-1 border border-slate-200 dark:border-slate-700 shadow-sm">
-                  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/WhatsApp.svg/1200px-WhatsApp.svg.png" className="w-4 h-4" alt="whatsapp" />
+                  {channel === "telegram" ? (
+                    <Bot className="w-4 h-4 text-sky-500" />
+                  ) : (
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/WhatsApp.svg/1200px-WhatsApp.svg.png" className="w-4 h-4" alt="whatsapp" />
+                  )}
                 </div>
               </div>
               <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-1">{selectedData?.name || "عميل غير مسجل"}</h3>
@@ -439,7 +680,7 @@ export default function Inbox() {
               <div className="space-y-2">
                 {!showCreateTicket ? (
                   <button
-                    onClick={() => setShowCreateTicket(true)}
+                    onClick={() => { setConvertTicketError(null); setShowCreateTicket(true); }}
                     className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-primary/5 hover:border-primary/30 dark:hover:bg-slate-800 transition-all flex items-center justify-between shadow-sm group"
                   >
                     تحويل لتذكرة دعم
@@ -456,6 +697,9 @@ export default function Inbox() {
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       سيتم إنشاء تذكرة جديدة باسم "{selectedData?.name || selectedConv}" مع آخر رسائل المحادثة كوصف.
                     </p>
+                    {convertTicketError && (
+                      <p className="text-xs text-red-600 font-bold leading-relaxed">{convertTicketError}</p>
+                    )}
                     <button
                       onClick={handleConvertToTicket}
                       disabled={creatingTicket}

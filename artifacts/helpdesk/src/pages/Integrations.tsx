@@ -16,15 +16,15 @@ export default function Integrations() {
   const [copiedKey, setCopiedKey] = useState(false);
   const isAdmin = user?.role === "admin";
 
-  const { data: webhooksData } = useQuery({
+  const { data: webhooksData } = useQuery<{ webhooks: unknown[] }>({
     queryKey: ["webhooks"],
-    queryFn: () => apiFetch("/webhooks"),
+    queryFn: () => apiFetch<{ webhooks: unknown[] }>("/webhooks"),
     enabled: tab === "webhooks",
   });
 
-  const { data: apiKeysData } = useQuery({
+  const { data: apiKeysData } = useQuery<{ api_keys: unknown[] }>({
     queryKey: ["api-keys"],
-    queryFn: () => apiFetch("/api-keys"),
+    queryFn: () => apiFetch<{ api_keys: unknown[] }>("/api-keys"),
     enabled: tab === "api-keys",
   });
 
@@ -400,6 +400,14 @@ function EmailSettings() {
   );
 }
 
+function looksLikeMaskedToken(s: string): boolean {
+  const t = s.trim();
+  if (!t) return false;
+  if (t === "••••••••" || t === "********") return true;
+  if (/^[\u2022•*‧]+$/.test(t) && t.length < 64) return true;
+  return false;
+}
+
 function SallaSettings() {
   const queryClient = useQueryClient();
   const { data: settingsData } = useQuery<Record<string, unknown>>({
@@ -409,21 +417,71 @@ function SallaSettings() {
 
   const [token, setToken] = useState("");
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (settingsData?.salla_token && !token) {
-      setToken("••••••••");
-    }
-  }, [settingsData]);
+  /** يُفعّل زر الاختبار فوراً بعد حفظ ناجح حتى يكتمل إعادة جلب الإعدادات */
+  const [justSavedToken, setJustSavedToken] = useState(false);
+  const sallaTokenSet = Boolean(settingsData?.salla_token_set) || justSavedToken;
 
   const saveMutation = useMutation({
-    mutationFn: (body: any) => apiFetch("/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
-    onSuccess: () => {
+    mutationFn: (body: Record<string, string | null>) =>
+      apiFetch("/settings", { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
       setSaved(true);
+      if (variables.salla_token !== undefined && variables.salla_token !== "" && variables.salla_token !== null) {
+        setJustSavedToken(true);
+      }
+      if (variables.salla_token === "" || variables.salla_token === null) {
+        setJustSavedToken(false);
+      }
+      setToken("");
       setTimeout(() => setSaved(false), 3000);
     },
   });
+
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const auth = localStorage.getItem("auth_token");
+      const res = await fetch(`${BASE}/api/salla/test`, {
+        headers: { Authorization: `Bearer ${auth}`, Accept: "application/json" },
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string; detail?: string; ok?: boolean };
+      if (!res.ok) {
+        const msg = [data.message, data.detail].filter(Boolean).join(" — ");
+        throw new Error(msg || res.statusText);
+      }
+      return data;
+    },
+    onSettled: () => {
+      setJustSavedToken(false);
+    },
+  });
+
+  function handleSave() {
+    const t = token.trim();
+    if (t === "" && sallaTokenSet) {
+      if (!confirm("مسح رمز سلة من النظام؟")) return;
+      saveMutation.mutate({ salla_token: "" });
+      return;
+    }
+    if (t === "") {
+      return;
+    }
+    if (looksLikeMaskedToken(t)) {
+      return;
+    }
+    saveMutation.mutate({ salla_token: t });
+  }
+
+  const webhookUrl =
+    typeof window !== "undefined" ? `${window.location.origin.replace(/\/$/, "")}/api/salla/webhook` : "";
+
+  const canSave = token.trim() !== "" && !looksLikeMaskedToken(token);
+  const canClearSaved = sallaTokenSet && token.trim() === "";
+
+  function copyWebhookUrl() {
+    if (webhookUrl) navigator.clipboard.writeText(webhookUrl);
+  }
 
   return (
     <div className="space-y-6">
@@ -435,34 +493,89 @@ function SallaSettings() {
         <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">ربط متجرك في سلة لعرض بيانات الطلبات داخل التذاكر</p>
 
         <div className="space-y-4">
+          {sallaTokenSet && (
+            <p className="text-xs text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
+              <CheckCircle className="w-3.5 h-3.5" /> تم حفظ رمز وصول. أدخل رمزاً جديداً للاستبدال، أو اترك الحقل فارغاً واضغط حفظ لمسح الرمز.
+            </p>
+          )}
+
           <InputField
             label="رمز الوصول (Access Token)"
             value={token}
             onChange={setToken}
             dir="ltr"
             type="password"
-            placeholder={(settingsData as any)?.salla_token ? "********" : "أدخل الرمز من لوحة تحكم سلة"}
+            placeholder={sallaTokenSet ? "اترك فارغاً أو الصق رمزاً جديداً" : "الصق الرمز أو استخدم ويبهوك التطبيق أدناه"}
           />
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
-              onClick={() => saveMutation.mutate({ salla_token: token })}
-              disabled={!token || saveMutation.isPending}
+              type="button"
+              onClick={handleSave}
+              disabled={(!canSave && !canClearSaved) || saveMutation.isPending}
               className="bg-gradient-to-r from-[#004CFF] to-[#0066FF] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm shadow-lg disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {saveMutation.isPending ? "جارٍ الحفظ..." : "حفظ الرمز"}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                testMutation.reset();
+                testMutation.mutate();
+              }}
+              disabled={testMutation.isPending || !sallaTokenSet}
+              title={!sallaTokenSet ? "احفظ رمزاً صالحاً أولاً" : "يستدعي الخادم: GET /api/salla/test"}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-700/20"
+            >
+              {testMutation.isPending ? "جارٍ الاختبار..." : "اختبار الاتصال مع سلة"}
+            </button>
             {saved && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> تم الحفظ</span>}
+            {testMutation.isSuccess && <span className="text-sm text-green-600 font-bold flex items-center gap-1"><CheckCircle className="w-4 h-4" /> الاتصال ناجح</span>}
+            {testMutation.isError && (
+              <span className="text-sm text-red-500 font-bold flex items-center gap-1 max-w-md">
+                <AlertCircle className="w-4 h-4 shrink-0" /> {(testMutation.error as Error)?.message || "فشل"}
+              </span>
+            )}
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            <strong className="text-slate-700 dark:text-slate-300">أين الاختبار؟</strong> الزر الأخضر «اختبار الاتصال مع سلة» يتصل بخادمك ثم بـ API سلة (طلب تجريبي). يجب أن يكون الرمز محفوظاً مسبقاً؛ إذا كان الزر باهتاً، حدّث الصفحة بعد الحفظ أو تأكد أن طلب الحفظ نجح.
+          </p>
         </div>
 
-        <div className="mt-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4 border border-blue-200 dark:border-blue-800">
-          <h3 className="text-sm font-bold text-blue-700 dark:text-blue-300 mb-2">كيف تحصل على رمز الوصول؟</h3>
+        <div className="mt-6 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-4 border border-amber-200 dark:border-amber-800">
+          <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200 mb-2">تطبيق شركاء سلة (الوضع السهل)</h3>
+          <p className="text-xs text-amber-800 dark:text-amber-300 mb-2">
+            في لوحة شركاء سلة، ضع رابط استقبال التنبيهات (Webhook) كالتالي — عند تثبيت التطبيق على المتجر يصل حدث{" "}
+            <code className="font-mono bg-amber-100 dark:bg-amber-900/50 px-1 rounded">app.store.authorize</code> ويُحفظ الرمز تلقائياً.
+          </p>
+          {webhookUrl && (
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-800 rounded-lg p-2 border border-amber-200 dark:border-amber-700">
+              <code className="text-xs font-mono break-all flex-1" dir="ltr">{webhookUrl}</code>
+              <button
+                type="button"
+                onClick={copyWebhookUrl}
+                className="text-amber-700 dark:text-amber-300 shrink-0"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">
+            اختياري: عيّن <code className="font-mono">SALLA_COMPANY_ID</code> في الخادم إذا كان لديك أكثر من شركة في نفس قاعدة البيانات.
+          </p>
+          {webhookUrl.startsWith("http://localhost") || webhookUrl.startsWith("http://127.") ? (
+            <p className="text-xs text-red-700 dark:text-red-300 mt-2 font-bold">
+              الرابط أعلاه على localhost — سلة لا تستطيع إرسال الويبهوك إليه من الإنترنت. انشر التطبيق على نطاق عام (أو استخدم ngrok) وضع ذلك الرابط في لوحة شركاء سلة.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="mt-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4 border border-blue-200 dark:border-blue-800">
+          <h3 className="text-sm font-bold text-blue-700 dark:text-blue-300 mb-2">إدخال يدوي للرمز (بديل)</h3>
           <ol className="text-sm text-blue-600 dark:text-blue-400 space-y-1 list-decimal mr-4">
-            <li>ادخل لوحة تحكم سلة</li>
-            <li>اذهب إلى الإعدادات → التطبيقات → إدارة API</li>
-            <li>أنشئ تطبيق جديد وانسخ الرمز</li>
+            <li>لوحة تحكم المتجر → الإعدادات → التطبيقات → إدارة API (أو انسخ الرمز من استجابة OAuth)</li>
+            <li>الصق الرمز في الحقل أعلاه واحفظ</li>
           </ol>
         </div>
 

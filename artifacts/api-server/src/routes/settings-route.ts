@@ -1,14 +1,33 @@
+import { randomBytes } from "crypto";
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { settings, companies } from "@workspace/db";
-import { eq } from "drizzle-orm";
-import { UpdateSettingsBody } from "@workspace/api-zod";
+import { eq, sql } from "drizzle-orm";
+import { parseCompanyProfileJson } from "@workspace/company-profile";
 import { authMiddleware, requireRole } from "../middleware/auth";
 
 const router: IRouter = Router();
 
+function isPlaceholderSallaToken(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const s = value.trim();
+  if (!s) return true;
+  if (s === "••••••••" || s === "********" || s === "************") return true;
+  if (/^[\u2022•*‧]+$/.test(s) && s.length < 64) return true;
+  return false;
+}
+
 function sanitizeSettings(row: any, userRole?: string) {
-  const { wa_verify_token, wa_access_token, email_imap_password, email_smtp_password, ...safe } = row;
+  const {
+    wa_verify_token,
+    wa_access_token,
+    email_imap_password,
+    email_smtp_password,
+    salla_token,
+    salla_refresh_token,
+    telegram_bot_token,
+    ...safe
+  } = row;
   const result: Record<string, unknown> = {
     ...safe,
     wa_access_token_set: !!wa_access_token,
@@ -16,12 +35,17 @@ function sanitizeSettings(row: any, userRole?: string) {
     updated_at: safe.updated_at.toISOString(),
     has_imap_password: !!email_imap_password,
     has_smtp_password: !!email_smtp_password,
+    salla_token_set: !!(salla_token && String(salla_token).trim()),
+    telegram_bot_token_set: !!(telegram_bot_token && String(telegram_bot_token).trim()),
+    company_profile: parseCompanyProfileJson(safe.company_profile as string | null | undefined),
   };
 
   if (userRole !== "admin") {
     delete result.wa_phone_number_id;
     delete result.wa_test_phone;
     delete result.wa_access_token_set;
+    delete result.telegram_webhook_secret;
+    delete result.telegram_test_chat_id;
     delete result.email_imap_host;
     delete result.email_imap_port;
     delete result.email_imap_user;
@@ -32,14 +56,26 @@ function sanitizeSettings(row: any, userRole?: string) {
     delete result.has_imap_password;
     delete result.has_smtp_password;
     delete result.google_place_id;
-    delete result.salla_token;
+    /* salla_token_set يبقى لجميع الأدوار — قيمة منطقية فقط، لا يكشف السر */
   }
 
   return result;
 }
 
+async function ensureSettingsCompanyProfileColumn(): Promise<void> {
+  await db.execute(sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS company_profile text`);
+}
+
+async function ensureSettingsTelegramSanadColumn(): Promise<void> {
+  await db.execute(
+    sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS telegram_sanad_auto_reply boolean DEFAULT false`,
+  );
+}
+
 router.get("/settings", authMiddleware, async (req, res) => {
   try {
+    await ensureSettingsCompanyProfileColumn();
+    await ensureSettingsTelegramSanadColumn();
     const companyId = req.user!.company_id;
     const userRole = req.user!.role;
     const [row] = await db.select().from(settings).where(eq(settings.company_id, companyId));
@@ -58,6 +94,8 @@ router.get("/settings", authMiddleware, async (req, res) => {
 
 router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
+    await ensureSettingsCompanyProfileColumn();
+    await ensureSettingsTelegramSanadColumn();
     const companyId = req.user!.company_id;
     const body = req.body;
 
@@ -87,8 +125,50 @@ router.patch("/settings", authMiddleware, requireRole("admin"), async (req, res)
     if (body.email_smtp_password !== undefined) updateData.email_smtp_password = body.email_smtp_password;
     if (body.email_enabled !== undefined) updateData.email_enabled = body.email_enabled;
     if (body.google_place_id !== undefined) updateData.google_place_id = body.google_place_id;
-    if (body.salla_token !== undefined) updateData.salla_token = body.salla_token;
+    if (body.salla_token !== undefined) {
+      if (body.salla_token === "" || body.salla_token === null) {
+        updateData.salla_token = null;
+        updateData.salla_refresh_token = null;
+      } else if (!isPlaceholderSallaToken(body.salla_token)) {
+        updateData.salla_token = body.salla_token;
+      }
+    }
+    if (body.telegram_bot_token !== undefined) {
+      if (body.telegram_bot_token === "" || body.telegram_bot_token === null) {
+        updateData.telegram_bot_token = null;
+        updateData.telegram_webhook_secret = null;
+        updateData.telegram_bot_username = null;
+      } else if (!isPlaceholderSallaToken(body.telegram_bot_token)) {
+        updateData.telegram_bot_token = body.telegram_bot_token;
+      }
+    }
+    if (body.telegram_bot_username !== undefined) {
+      const u = body.telegram_bot_username === "" || body.telegram_bot_username === null ? null : String(body.telegram_bot_username).trim();
+      updateData.telegram_bot_username = u ? u.replace(/^@+/, "") : null;
+    }
+    if (body.telegram_test_chat_id !== undefined) {
+      updateData.telegram_test_chat_id = body.telegram_test_chat_id === "" || body.telegram_test_chat_id === null ? null : String(body.telegram_test_chat_id);
+    }
+    if (body.telegram_sanad_auto_reply !== undefined) {
+      updateData.telegram_sanad_auto_reply = Boolean(body.telegram_sanad_auto_reply);
+    }
     if (body.company_info !== undefined) updateData.company_info = typeof body.company_info === "string" ? body.company_info : JSON.stringify(body.company_info);
+    if (body.company_profile !== undefined) {
+      updateData.company_profile =
+        typeof body.company_profile === "string"
+          ? body.company_profile
+          : JSON.stringify(body.company_profile);
+    }
+
+    const [existingBefore] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    if (
+      updateData.telegram_bot_token &&
+      typeof updateData.telegram_bot_token === "string" &&
+      String(updateData.telegram_bot_token).trim() &&
+      !existingBefore?.telegram_webhook_secret
+    ) {
+      updateData.telegram_webhook_secret = randomBytes(24).toString("hex");
+    }
 
     const [updated] = await db
       .update(settings)

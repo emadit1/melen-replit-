@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+**/.DS_Store
+.env
+.env.*
+dist
+**/dist
+.turbo
+coverage
+*.log
+melen-helpdesk-fixes.tar.gz
+docs

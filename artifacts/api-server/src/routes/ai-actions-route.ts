@@ -4,6 +4,7 @@ import { tickets, notes, knowledgeBaseArticles, cannedResponses } from "@workspa
 import { eq, and, desc } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import { routeAIRequest } from "../services/ai-router";
+import { buildSuggestReplySanadPolicyBlock } from "../prompts/sanad-system-prompt";
 
 const router: IRouter = Router();
 
@@ -81,6 +82,7 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
     const { ticket_id, context } = req.body;
 
     let ticketContext = context || "";
+    let sanadPolicy = "";
     if (ticket_id) {
       const [ticket] = await db.select().from(tickets).where(and(eq(tickets.id, ticket_id), eq(tickets.company_id, companyId)));
       if (ticket) {
@@ -96,6 +98,13 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
           ticketContext += "\n\nالردود السابقة:\n" +
             ticketNotes.slice(0, 5).map((n) => `[${n.type}] ${n.content}`).join("\n");
         }
+
+        sanadPolicy = await buildSuggestReplySanadPolicyBlock(companyId, {
+          customer_name: ticket.customer_name,
+          status: ticket.status,
+          subject: ticket.subject,
+          description: ticket.description,
+        });
       }
     }
 
@@ -109,7 +118,7 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
       ticketId: ticket_id,
       jsonMode: true,
       systemPrompt: `أنت "سند"، مساعد ذكي لفريق الدعم. اقترح رداً مناسباً على التذكرة.
-الرد يجب أن يكون احترافياً وودوداً باللغة العربية.
+الرد يجب أن يكون احترافياً وودوداً ويتبع سياسة العلامة في القسم الطويل أدناه عند توجيهه للعميل النهائي.
 إذا وجدت رداً جاهزاً مناسباً، اقترحه مع تعديلات.
 أجب بصيغة JSON:
 {
@@ -117,7 +126,7 @@ router.post("/ai/suggest-reply", authMiddleware, async (req, res) => {
   "confidence": "high" أو "medium" أو "low",
   "canned_response_used": "عنوان الرد الجاهز إن وُجد أو null",
   "notes": "ملاحظات للوكيل"
-}${knowledgeCtx}${cannedCtx}`,
+}${sanadPolicy}${knowledgeCtx}${cannedCtx}`,
       prompt: ticketContext,
     });
 

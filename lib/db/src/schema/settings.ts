@@ -18,6 +18,12 @@ export const settings = pgTable("settings", {
   wa_verify_token: text("wa_verify_token"),
   wa_access_token: text("wa_access_token"),
   wa_test_phone: text("wa_test_phone"),
+  telegram_bot_token: text("telegram_bot_token"),
+  telegram_bot_username: text("telegram_bot_username"),
+  telegram_webhook_secret: text("telegram_webhook_secret"),
+  telegram_test_chat_id: text("telegram_test_chat_id"),
+  /** رد تلقائي عبر «سند» + بيانات سلة عند استلام رسالة ويبهوك (يستهلك مزود الذكاء) */
+  telegram_sanad_auto_reply: boolean("telegram_sanad_auto_reply").default(false),
   email_imap_host: text("email_imap_host"),
   email_imap_port: integer("email_imap_port").default(993),
   email_imap_user: text("email_imap_user"),
@@ -30,7 +36,10 @@ export const settings = pgTable("settings", {
   email_enabled: boolean("email_enabled").default(false),
   google_place_id: text("google_place_id"),
   salla_token: text("salla_token"),
+  salla_refresh_token: text("salla_refresh_token"),
   round_robin_cursor: integer("round_robin_cursor").default(0),
   company_info: text("company_info"),
+  /** JSON: ملف الشركة (نبذة، فروع، سوشال، سياسات، حقول مخصصة لسند) — انظر @workspace/company-profile */
+  company_profile: text("company_profile"),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

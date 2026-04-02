@@ -1,7 +1,7 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import { build as esbuild } from "esbuild";
-import { rm, readFile } from "fs/promises";
+import { rm, readFile, mkdir, copyFile, readdir } from "fs/promises";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,6 +70,20 @@ async function buildAll() {
     external: externals,
     logLevel: "info",
   });
+
+  const promptsSrc = path.resolve(__dirname, "src/prompts");
+  const promptsDist = path.resolve(distDir, "prompts");
+  try {
+    const files = await readdir(promptsSrc);
+    await mkdir(promptsDist, { recursive: true });
+    for (const f of files) {
+      if (f.endsWith(".md") || f.endsWith(".txt")) {
+        await copyFile(path.join(promptsSrc, f), path.join(promptsDist, f));
+      }
+    }
+  } catch {
+    /* prompts folder optional */
+  }
 }
 
 buildAll().catch((err) => {

@@ -59,9 +59,11 @@ router.post("/automation/rules", authMiddleware, requireRole("admin"), async (re
     const companyId = req.user!.company_id;
     const body =
       req.body != null && typeof req.body === "object" ? req.body : {};
-    const { name, description, trigger_type, conditions, actions, enabled, priority } =
+    const { name: rawName, description, trigger_type: rawTrigger, conditions, actions, enabled, priority } =
       body as Record<string, unknown>;
 
+    const name = typeof rawName === "string" ? rawName.trim() : "";
+    const trigger_type = typeof rawTrigger === "string" ? rawTrigger.trim() : "";
     if (!name || !trigger_type) {
       return res.status(400).json({
         message:
@@ -81,12 +83,12 @@ router.post("/automation/rules", authMiddleware, requireRole("admin"), async (re
     const [created] = await db.insert(automationRules).values({
       company_id: companyId,
       name,
-      description: description || null,
+      description: typeof description === "string" ? description : null,
       trigger_type,
-      conditions: conditions || {},
-      actions: actions || {},
+      conditions: (conditions && typeof conditions === "object" ? conditions : {}) as Record<string, unknown>,
+      actions: (actions && typeof actions === "object" ? actions : {}) as Record<string, unknown>,
       enabled: enabled !== false,
-      priority: priority || 0,
+      priority: typeof priority === "number" && Number.isFinite(priority) ? priority : 0,
       created_by: req.user!.id,
     }).returning();
 

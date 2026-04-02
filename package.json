@@ -4,14 +4,21 @@
   "license": "MIT",
   "scripts": {
     "preinstall": "node -e \"if(!process.env.npm_config_user_agent?.startsWith('pnpm')){console.error('Use pnpm instead');process.exit(1)}\"",
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
+    "dev:api": "corepack pnpm exec tsx ./artifacts/api-server/src/index.ts",
+    "dev:helpdesk": "corepack pnpm exec vite --config ./artifacts/helpdesk/vite.config.ts --host 0.0.0.0",
+    "dev": "corepack pnpm run dev:helpdesk",
+    "dev:both": "concurrently -n api,web -c blue,magenta \"corepack pnpm run dev:api\" \"corepack pnpm run dev:helpdesk\"",
+    "build": "corepack pnpm run typecheck && corepack pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "corepack pnpm run typecheck:libs && corepack pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
   },
   "private": true,
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "prettier": "^3.8.1",
-    "typescript": "~5.9.2"
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.2",
+    "vite": "^7.2.7"
   },
   "optionalDependencies": {
     "@esbuild/win32-x64": "^0.27.3",

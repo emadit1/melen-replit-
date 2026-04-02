@@ -1,17 +1,28 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { useListDepartments, useCreateDepartment, useUpdateDepartment, useDeleteDepartment, useListUsers } from "@workspace/api-client-react";
 import type { Department, User } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Building2, Plus, Users, Ticket, MoreHorizontal, Edit, Trash, AlertTriangle, X, Loader2, UserCircle } from "lucide-react";
+import { Building2, Plus, Users, Ticket, MoreHorizontal, Edit, Trash, AlertTriangle, X, Loader2, UserCircle, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  DEPARTMENT_PERMISSION_GROUPS,
+  allDepartmentPermissionIds,
+  type DepartmentPermissionId,
+} from "@workspace/department-permissions";
 
 interface DeptForm {
   name: string;
   description: string;
   color: string;
+  permissions: DepartmentPermissionId[];
 }
 
-const defaultForm: DeptForm = { name: "", description: "", color: "#E85C36" };
+const defaultForm: DeptForm = {
+  name: "",
+  description: "",
+  color: "#E85C36",
+  permissions: allDepartmentPermissionIds(),
+};
 const deptColors = ["#E85C36", "#2563EB", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#0EA5E9", "#DC2626"];
 
 export default function Departments() {
@@ -29,27 +40,80 @@ export default function Departments() {
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const deptPermissionsFromApi = useCallback((dept: Department): DepartmentPermissionId[] => {
+    const all = allDepartmentPermissionIds();
+    const raw = dept.permissions;
+    if (!raw || !Array.isArray(raw) || raw.length === 0) return all;
+    const next = raw.filter((x): x is DepartmentPermissionId => typeof x === "string" && (all as readonly string[]).includes(x));
+    return next.length > 0 ? next : all;
+  }, []);
+
   const openCreate = () => {
-    setForm(defaultForm);
+    setForm({ ...defaultForm, permissions: allDepartmentPermissionIds() });
     setEditingId(null);
     setShowModal(true);
   };
 
   const openEdit = (dept: Department) => {
-    setForm({ name: dept.name, description: dept.description || "", color: dept.color || "#E85C36" });
+    setForm({
+      name: dept.name,
+      description: dept.description || "",
+      color: dept.color || "#E85C36",
+      permissions: deptPermissionsFromApi(dept),
+    });
     setEditingId(dept.id);
     setShowModal(true);
     setSelectedDeptId(null);
   };
+
+  const togglePermission = (id: DepartmentPermissionId) => {
+    setForm((f) => {
+      const has = f.permissions.includes(id);
+      return {
+        ...f,
+        permissions: has ? f.permissions.filter((p) => p !== id) : [...f.permissions, id],
+      };
+    });
+  };
+
+  const setGroupPermissions = (groupId: string, checked: boolean) => {
+    const group = DEPARTMENT_PERMISSION_GROUPS.find((g) => g.id === groupId);
+    if (!group) return;
+    const ids = group.items.map((i) => i.id);
+    setForm((f) => {
+      if (checked) {
+        const merged = new Set([...f.permissions, ...ids]);
+        return { ...f, permissions: Array.from(merged) as DepartmentPermissionId[] };
+      }
+      return { ...f, permissions: f.permissions.filter((p) => !ids.includes(p)) };
+    });
+  };
+
+  const allPerms = allDepartmentPermissionIds();
 
   const handleSave = async () => {
     if (!form.name.trim()) return;
     setSaving(true);
     try {
       if (editingId) {
-        await updateMutation.mutateAsync({ id: editingId, data: { name: form.name, description: form.description, color: form.color } });
+        await updateMutation.mutateAsync({
+          id: editingId,
+          data: {
+            name: form.name,
+            description: form.description,
+            color: form.color,
+            permissions: form.permissions,
+          },
+        });
       } else {
-        await createMutation.mutateAsync({ data: { name: form.name, description: form.description, color: form.color } });
+        await createMutation.mutateAsync({
+          data: {
+            name: form.name,
+            description: form.description,
+            color: form.color,
+            permissions: form.permissions,
+          },
+        });
       }
       await refetch();
       setShowModal(false);
@@ -223,7 +287,7 @@ export default function Departments() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-4 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[500px] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl z-50 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700"
+              className="fixed inset-4 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[min(560px,calc(100vw-2rem))] max-h-[min(90vh,800px)] bg-white dark:bg-slate-800 rounded-2xl shadow-2xl z-50 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700"
             >
               <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                 <h3 className="text-lg font-bold text-slate-800 dark:text-white">{editingId ? "تعديل القسم" : "إضافة قسم جديد"}</h3>
@@ -231,7 +295,7 @@ export default function Departments() {
                   <X className="w-5 h-5 text-slate-500" />
                 </button>
               </div>
-              <div className="p-5 space-y-5">
+              <div className="p-5 space-y-5 overflow-y-auto flex-1 min-h-0">
                 <div>
                   <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">اسم القسم *</label>
                   <input
@@ -258,11 +322,81 @@ export default function Departments() {
                     {deptColors.map(c => (
                       <button
                         key={c}
+                        type="button"
                         onClick={() => setForm(f => ({ ...f, color: c }))}
                         className={`w-8 h-8 rounded-full border-2 hover:scale-110 transition-transform ${form.color === c ? "border-slate-800 dark:border-white scale-110 ring-2 ring-offset-2 ring-slate-400" : "border-transparent"}`}
                         style={{ backgroundColor: c }}
                       />
                     ))}
+                  </div>
+                </div>
+
+                <div className="border border-slate-100 dark:border-slate-700 rounded-xl p-4 bg-slate-50/80 dark:bg-slate-900/40">
+                  <div className="flex items-start gap-2 mb-3">
+                    <Shield className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                    <div>
+                      <label className="block text-sm font-bold text-slate-800 dark:text-slate-100">صلاحيات القسم</label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        حدد ما يمكن لموظفي هذا القسم الوصول إليه في الواجهة. مستخدم بدور <span className="font-bold text-slate-700 dark:text-slate-300">مدير النظام (admin)</span> يملك كل الصلاحيات تلقائياً بغض النظر عن هذا الإعداد.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, permissions: allDepartmentPermissionIds() }))}
+                      className="text-xs font-bold px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                    >
+                      تحديد الكل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, permissions: [] }))}
+                      className="text-xs font-bold px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                    >
+                      إلغاء الكل
+                    </button>
+                    <span className="text-[10px] text-slate-400 ms-auto self-center">
+                      {form.permissions.length} / {allPerms.length}
+                    </span>
+                  </div>
+                  <div className="space-y-4 max-h-[min(40vh,320px)] overflow-y-auto pe-1">
+                    {DEPARTMENT_PERMISSION_GROUPS.map((group) => {
+                      const groupIds = group.items.map((i) => i.id);
+                      const groupAllOn = groupIds.every((id) => form.permissions.includes(id));
+                      return (
+                        <div key={group.id} className="rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800/80 p-3">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{group.labelAr}</span>
+                            <button
+                              type="button"
+                              onClick={() => setGroupPermissions(group.id, !groupAllOn)}
+                              className="text-[10px] font-bold text-primary hover:underline"
+                            >
+                              {groupAllOn ? "إلغاء المجموعة" : "تحديد المجموعة"}
+                            </button>
+                          </div>
+                          <div className="space-y-2">
+                            {group.items.map((item) => (
+                              <label
+                                key={item.id}
+                                className="flex items-start gap-2 cursor-pointer group"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={form.permissions.includes(item.id)}
+                                  onChange={() => togglePermission(item.id)}
+                                  className="mt-1 rounded border-slate-300 text-primary focus:ring-primary/30"
+                                />
+                                <span className="text-xs text-slate-600 dark:text-slate-300 leading-snug group-hover:text-slate-800 dark:group-hover:text-white">
+                                  {item.labelAr}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

@@ -1557,6 +1557,15 @@ components:
         department_name:
           type: string
           nullable: true
+        department_permissions:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: صلاحيات القسم؛ المدير (admin) يتجاوزها
+        company_slug:
+          type: string
+          nullable: true
         avatar_url:
           type: string
           nullable: true
@@ -1644,7 +1653,7 @@ components:
           nullable: true
         channel:
           type: string
-          enum: [whatsapp, email, phone, social, chat]
+          enum: [whatsapp, telegram, email, phone, social, chat]
         priority:
           type: string
           enum: [low, normal, high, urgent]
@@ -1726,7 +1735,7 @@ components:
           type: string
         channel:
           type: string
-          enum: [whatsapp, email, phone, social, chat]
+          enum: [whatsapp, telegram, email, phone, social, chat]
         priority:
           type: string
           enum: [low, normal, high, urgent]
@@ -1761,7 +1770,7 @@ components:
           type: string
         channel:
           type: string
-          enum: [whatsapp, email, phone, social, chat]
+          enum: [whatsapp, telegram, email, phone, social, chat]
         priority:
           type: string
           enum: [low, normal, high, urgent]
@@ -1832,7 +1841,9 @@ components:
           type: string
           nullable: true
         permissions:
-          type: object
+          type: array
+          items:
+            type: string
           nullable: true
         members_count:
           type: integer
@@ -1857,7 +1868,9 @@ components:
         description:
           type: string
         permissions:
-          type: object
+          type: array
+          items:
+            type: string
 
     UpdateDepartmentRequest:
       type: object
@@ -1871,7 +1884,9 @@ components:
         description:
           type: string
         permissions:
-          type: object
+          type: array
+          items:
+            type: string
 
     Notification:
       type: object

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import * as zod from "zod";
+import { ticketChannelSchema } from "../ticket-channel.js";
 
 /**
  * @summary Health check
@@ -212,7 +213,7 @@ export const ListTicketsResponse = zod.object({
       customer_email: zod.string().nullish(),
       order_number: zod.string().nullish(),
       category: zod.string().nullish(),
-      channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+      channel: ticketChannelSchema,
       priority: zod.enum(["low", "normal", "high", "urgent"]),
       status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
       department_id: zod.number().nullish(),
@@ -236,24 +237,9 @@ export const ListTicketsResponse = zod.object({
 
 /**
  * @summary Create a new ticket
+ * — التعريف الفعلي في ../create-ticket-body.ts (يدوي) حتى لا يُستبدل بـ Orval بدون telegram.
  */
-export const CreateTicketBody = zod.object({
-  subject: zod.string(),
-  customer_name: zod.string(),
-  customer_phone: zod.string().optional(),
-  customer_email: zod.string().optional(),
-  order_number: zod.string().optional(),
-  category: zod.string().optional(),
-  channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
-  priority: zod.enum(["low", "normal", "high", "urgent"]),
-  status: zod
-    .enum(["open", "progress", "waiting", "closed", "resolved"])
-    .optional(),
-  department_id: zod.number().optional(),
-  assigned_to: zod.number().optional(),
-  description: zod.string().optional(),
-  tags: zod.array(zod.string()).optional(),
-});
+export { CreateTicketBody } from "../create-ticket-body.js";
 
 /**
  * @summary Get ticket by ID
@@ -271,7 +257,7 @@ export const GetTicketResponse = zod.object({
   customer_email: zod.string().nullish(),
   order_number: zod.string().nullish(),
   category: zod.string().nullish(),
-  channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+  channel: ticketChannelSchema,
   priority: zod.enum(["low", "normal", "high", "urgent"]),
   status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
   department_id: zod.number().nullish(),
@@ -302,9 +288,7 @@ export const UpdateTicketBody = zod.object({
   customer_email: zod.string().optional(),
   order_number: zod.string().optional(),
   category: zod.string().optional(),
-  channel: zod
-    .enum(["whatsapp", "email", "phone", "social", "chat"])
-    .optional(),
+  channel: ticketChannelSchema.optional(),
   priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
   status: zod
     .enum(["open", "progress", "waiting", "closed", "resolved"])
@@ -324,7 +308,7 @@ export const UpdateTicketResponse = zod.object({
   customer_email: zod.string().nullish(),
   order_number: zod.string().nullish(),
   category: zod.string().nullish(),
-  channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+  channel: ticketChannelSchema,
   priority: zod.enum(["low", "normal", "high", "urgent"]),
   status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
   department_id: zod.number().nullish(),
@@ -372,7 +356,7 @@ export const UpdateTicketStatusResponse = zod.object({
   customer_email: zod.string().nullish(),
   order_number: zod.string().nullish(),
   category: zod.string().nullish(),
-  channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+  channel: ticketChannelSchema,
   priority: zod.enum(["low", "normal", "high", "urgent"]),
   status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
   department_id: zod.number().nullish(),
@@ -409,7 +393,7 @@ export const AssignTicketResponse = zod.object({
   customer_email: zod.string().nullish(),
   order_number: zod.string().nullish(),
   category: zod.string().nullish(),
-  channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+  channel: ticketChannelSchema,
   priority: zod.enum(["low", "normal", "high", "urgent"]),
   status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
   department_id: zod.number().nullish(),
@@ -465,7 +449,7 @@ export const ListDepartmentsResponseItem = zod.object({
   icon: zod.string().nullish(),
   color: zod.string().nullish(),
   description: zod.string().nullish(),
-  permissions: zod.object({}).passthrough().nullish(),
+  permissions: zod.array(zod.string()).nullish(),
   members_count: zod.number().nullish(),
   tickets_count: zod.number().nullish(),
   created_at: zod.date().optional(),
@@ -473,15 +457,9 @@ export const ListDepartmentsResponseItem = zod.object({
 export const ListDepartmentsResponse = zod.array(ListDepartmentsResponseItem);
 
 /**
- * @summary Create department
+ * @summary Create / Update department — التعريف في ../department-bodies.ts (صلاحيات = مصفوفة نصوص، يتوافق مع OpenAPI).
  */
-export const CreateDepartmentBody = zod.object({
-  name: zod.string(),
-  icon: zod.string().optional(),
-  color: zod.string().optional(),
-  description: zod.string().optional(),
-  permissions: zod.object({}).passthrough().optional(),
-});
+export { CreateDepartmentBody, UpdateDepartmentBody } from "../department-bodies.js";
 
 /**
  * @summary Update department
@@ -490,21 +468,13 @@ export const UpdateDepartmentParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const UpdateDepartmentBody = zod.object({
-  name: zod.string().optional(),
-  icon: zod.string().optional(),
-  color: zod.string().optional(),
-  description: zod.string().optional(),
-  permissions: zod.object({}).passthrough().optional(),
-});
-
 export const UpdateDepartmentResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
   icon: zod.string().nullish(),
   color: zod.string().nullish(),
   description: zod.string().nullish(),
-  permissions: zod.object({}).passthrough().nullish(),
+  permissions: zod.array(zod.string()).nullish(),
   members_count: zod.number().nullish(),
   tickets_count: zod.number().nullish(),
   created_at: zod.date().optional(),
@@ -832,7 +802,7 @@ export const GetDashboardStatsResponse = zod.object({
         customer_email: zod.string().nullish(),
         order_number: zod.string().nullish(),
         category: zod.string().nullish(),
-        channel: zod.enum(["whatsapp", "email", "phone", "social", "chat"]),
+        channel: ticketChannelSchema,
         priority: zod.enum(["low", "normal", "high", "urgent"]),
         status: zod.enum(["open", "progress", "waiting", "closed", "resolved"]),
         department_id: zod.number().nullish(),

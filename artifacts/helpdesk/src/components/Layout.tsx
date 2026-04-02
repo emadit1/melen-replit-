@@ -1,11 +1,18 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
-import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useGetSettings } from "@workspace/api-client-react";
+import {
+  useListNotifications,
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useGetSettings,
+  getListNotificationsQueryKey,
+} from "@workspace/api-client-react";
 import type { Notification, Settings as SettingsType } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { canAccessNavHref } from "@workspace/department-permissions";
 import { 
   LayoutDashboard, 
   Ticket, 
@@ -71,12 +78,27 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const brandLogo = settingsData?.brand_logo || "";
   const brandName = settingsData?.brand_name || "melen";
 
-  const { data: notifications, refetch: refetchNotifs } = useListNotifications({ unread_only: true }, { query: { refetchInterval: 30000 } });
+  const { data: notifications, refetch: refetchNotifs } = useListNotifications(
+    { unread_only: true },
+    {
+      query: {
+        queryKey: getListNotificationsQueryKey({ unread_only: true }),
+        refetchInterval: 30000,
+      },
+    },
+  );
   const markAllRead = useMarkAllNotificationsRead();
   const markOneRead = useMarkNotificationRead();
 
   const notifList = Array.isArray(notifications) ? (notifications as Notification[]) : [];
   const unreadCount = notifList.length;
+
+  const visibleNavItems = useMemo(() => {
+    if (!user) return navItems;
+    return navItems.filter((item) =>
+      canAccessNavHref(user.role, user.department_permissions ?? null, item.href),
+    );
+  }, [user]);
 
   const handleMarkAllRead = async () => {
     try {
@@ -128,7 +150,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
         
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             return (
               <Link 
@@ -325,7 +347,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </main>
 
         <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-around p-2 pb-safe">
-          {navItems.slice(0, 5).map((item) => {
+          {visibleNavItems.slice(0, 5).map((item) => {
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             return (
               <Link key={item.href} href={item.href} className={`flex flex-col items-center p-2 rounded-xl transition-colors relative ${isActive ? "text-primary" : "text-slate-500 dark:text-slate-400"}`}>
@@ -364,7 +386,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
               <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
-                {navItems.map((item) => {
+                {visibleNavItems.map((item) => {
                   const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
                   return (
                     <Link 

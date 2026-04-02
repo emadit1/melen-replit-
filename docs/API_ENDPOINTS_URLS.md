@@ -13,7 +13,7 @@
 
 | Method | المسار الكامل |
 |--------|----------------|
-| GET | http://127.0.0.1:8080/api/healthz |
+| GET | http://127.0.0.1:8080/api/healthz
 | GET | http://127.0.0.1:8080/api/auth/login |
 | POST | http://127.0.0.1:8080/api/auth/login |
 | POST | http://127.0.0.1:8080/api/auth/google |

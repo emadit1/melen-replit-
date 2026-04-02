@@ -1,6 +1,11 @@
 import pLimit from "p-limit";
 import pRetry from "p-retry";
 
+/** p-retry يضيف AbortError على الـ default export؛ تعريفات ESM لا تُظهرها للـ TS */
+const PRetryAbortError = (
+  pRetry as typeof pRetry & { AbortError: new (message: string | Error) => Error }
+).AbortError;
+
 /**
  * Batch Processing Utilities
  *
@@ -74,7 +79,7 @@ export async function batchProcess<T, R>(
             if (isRateLimitError(error)) {
               throw error;
             }
-            throw new pRetry.AbortError(
+            throw new PRetryAbortError(
               error instanceof Error ? error : new Error(String(error))
             );
           }
@@ -114,7 +119,7 @@ export async function batchProcessWithSSE<T, R>(
           factor: 2,
           onFailedAttempt: (error) => {
             if (!isRateLimitError(error)) {
-              throw new pRetry.AbortError(
+              throw new PRetryAbortError(
                 error instanceof Error ? error : new Error(String(error))
               );
             }

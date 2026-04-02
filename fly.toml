@@ -1,0 +1,28 @@
+# Fly.io — install flyctl: https://fly.io/docs/hands-on/install-flyctl/
+# First time: fly launch (rename app if melen-helpdesk is taken)
+# Secrets: fly secrets set DATABASE_URL="postgresql://..." JWT_SECRET="..." AI_INTEGRATIONS_GEMINI_API_KEY="..."
+# Deploy: fly deploy
+
+app = "melen-helpdesk"
+primary_region = "fra"
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "GET"
+    path = "/api/healthz"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

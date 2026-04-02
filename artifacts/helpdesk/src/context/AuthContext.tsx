@@ -1,5 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { User, LoginRequest, login as apiLogin, getCurrentUser, logout as apiLogout } from "@workspace/api-client-react";
+import {
+  User,
+  LoginRequest,
+  login as apiLogin,
+  getCurrentUser,
+  logout as apiLogout,
+  ApiError,
+} from "@workspace/api-client-react";
 
 interface AuthContextType {
   user: User | null;
@@ -9,6 +16,19 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+/** نسخة احتياطية عند انقطاع مؤقت للـ API (503/شبكة) حتى لا يُطرد المستخدم لصفحة الدخول */
+const USER_CACHE_KEY = "helpdesk_auth_user_cache";
+
+function readCachedUser(): User | null {
+  try {
+    const raw = sessionStorage.getItem(USER_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -20,12 +40,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (token) {
         try {
           const userData = await getCurrentUser({
-            headers: { Authorization: `Bearer ${token}` }
+            headers: { Authorization: `Bearer ${token}` },
           });
           setUser(userData);
+          sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(userData));
         } catch (error) {
           console.error("Auth init failed", error);
-          localStorage.removeItem("auth_token");
+          if (error instanceof ApiError && error.status === 401) {
+            localStorage.removeItem("auth_token");
+            sessionStorage.removeItem(USER_CACHE_KEY);
+          } else {
+            const cached = readCachedUser();
+            if (cached) setUser(cached);
+          }
         }
       }
       setIsLoading(false);
@@ -37,6 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await apiLogin(data);
     localStorage.setItem("auth_token", res.token);
     setUser(res.user);
+    sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(res.user));
   };
 
   const logout = async () => {
@@ -49,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error(e);
     } finally {
       localStorage.removeItem("auth_token");
+      sessionStorage.removeItem(USER_CACHE_KEY);
       setUser(null);
     }
   };
