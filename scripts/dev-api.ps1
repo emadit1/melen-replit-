@@ -1,18 +1,17 @@
-# تشغيل الـ API (عدّل DATABASE_URL و JWT_SECRET)
+# تشغيل الـ API من جذر المشروع (يحمّل `.env` تلقائياً عبر load-env).
+# الاستخدام من جذر الريبو:
+#   .\scripts\dev-api.ps1
+# أو مع تعيين يدوي لـ DATABASE_URL:
+#   $env:DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/helpdesk"; .\scripts\dev-api.ps1
+
 $ErrorActionPreference = "Stop"
-Set-Location (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
 
-if (-not $env:DATABASE_URL) {
-  Write-Host "ضبط DATABASE_URL أولاً (انظر .env.example)" -ForegroundColor Yellow
-  exit 1
-}
-if (-not $env:JWT_SECRET) {
-  $env:JWT_SECRET = "dev-only-jwt-secret-min16"
-  Write-Host "استخدام JWT_SECRET افتراضي للتطوير" -ForegroundColor DarkYellow
-}
-$env:PORT = if ($env:PORT) { $env:PORT } else { "8080" }
-$env:NODE_ENV = "development"
+if (-not $env:PORT) { $env:PORT = "8080" }
 
-Write-Host "Starting API on port $($env:PORT)..." -ForegroundColor Cyan
-Set-Location (Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts\api-server")
-corepack pnpm exec tsx ./src/index.ts
+if (Get-Command corepack -ErrorAction SilentlyContinue) {
+  corepack pnpm --filter @workspace/api-server exec tsx ./src/index.ts
+} else {
+  npx pnpm@9 --filter @workspace/api-server exec tsx ./src/index.ts
+}

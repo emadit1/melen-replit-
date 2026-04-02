@@ -145,6 +145,23 @@ $env:AI_INTEGRATIONS_GEMINI_API_KEY = "مفتاحك_هنا"
 
 ---
 
+## Gemini: `API_KEY_INVALID` رغم مفتاح جديد
+
+الخطأ يأتي من **خوادم Google** (`generativelanguage.googleapis.com`)، وليس من كود الواجهة فقط.
+
+1. **تفعيل الـ API:** في [Google Cloud Console](https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com) للمشروع المرتبط بالمفتاح، فعّل **Generative Language API**.
+2. **قيود المفتاح:** من [Credentials](https://console.cloud.google.com/apis/credentials) — إن وُضعت قيود «مواقع ويب» أو تطبيقات فقط، طلبات السيرفر الخلفي قد تُرفض. للتجربة: مفتاح بدون قيود، أو قيود API = **Generative Language API** فقط.
+3. **المنطقة والفوترة:** إن ظهرت رسالة عن عدم توفر الطبقة المجانية في بلدك، فعّل **الفوترة** من Google AI Studio حسب [دليل Google](https://ai.google.dev/gemini-api/docs/troubleshooting).
+4. **مفتاح مكشوف:** Google قد يعطّل مفاتيح نُشرت علناً — أنشئ مفتاحاً جديداً ولا تضعه في شات أو GitHub.
+
+اختبار سريع من الطرفية (استبدل `YOUR_KEY`):
+
+```powershell
+curl.exe -s -H "x-goog-api-key: YOUR_KEY" -H "Content-Type: application/json" -d "{\"contents\":[{\"parts\":[{\"text\":\"Hi\"}]}]}" "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+```
+
+---
+
 ## ملخص
 
 - **اختبر الـ API بـ `curl` أو Postman** وليس بالاعتماد على شكل الصفحة في المتصفح فقط.

@@ -3,9 +3,20 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
+import { startApiServerPlugin } from "./vite-plugin-start-api";
 
-/** Local defaults when env is unset (e.g. `pnpm dev` on Windows). Replit/production should set PORT and BASE_PATH explicitly. */
-const rawPort = process.env.PORT ?? "5173";
+/** جذر الريبو (لتشغيل الـ API الفرعي من نفس جلسة Vite) */
+const workspaceRoot = path.resolve(import.meta.dirname, "..", "..");
+
+/**
+ * لا نستخدم `PORT` هنا لأن الباكند يعتمد غالباً على `PORT=8080` في نفس جلسة PowerShell،
+ * فيصبح Vite يحاول 8080 ويتعارض مع الـ API. على Replit يُضبط المنفذ عبر `VITE_DEV_PORT` أو `REPL_ID`+`PORT`.
+ */
+const rawPort =
+  process.env.VITE_DEV_PORT ??
+  process.env.FRONTEND_PORT ??
+  (process.env.REPL_ID !== undefined ? process.env.PORT : undefined) ??
+  "5173";
 const port = Number(rawPort);
 
 if (Number.isNaN(port) || port <= 0) {
@@ -17,6 +28,7 @@ const basePath = process.env.BASE_PATH ?? "/";
 export default defineConfig({
   base: basePath,
   plugins: [
+    startApiServerPlugin(workspaceRoot),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
@@ -38,6 +50,15 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
       "@assets": path.resolve(import.meta.dirname, "..", "..", "attached_assets"),
+      "@workspace/department-permissions": path.resolve(
+        import.meta.dirname,
+        "..",
+        "..",
+        "lib",
+        "department-permissions",
+        "src",
+        "index.ts",
+      ),
     },
     dedupe: ["react", "react-dom"],
   },
@@ -55,6 +76,9 @@ export default defineConfig({
         // 127.0.0.1 يقلل مشاكل IPv6 على Windows
         target: "http://127.0.0.1:8080",
         changeOrigin: true,
+        /** مساعد سند (SSE طويل) — بدون هذا قد يقطع الـ proxy الطلب فيُرجع 503 ويُخرج المستخدم من التطبيق */
+        timeout: 3_600_000,
+        proxyTimeout: 3_600_000,
         configure(proxy) {
           proxy.on("error", (_err, _req, res) => {
             const r = res as { headersSent?: boolean; writeHead: (c: number, h: Record<string, string>) => void; end: (b: string) => void } | undefined;
@@ -76,6 +100,8 @@ export default defineConfig({
     fs: {
       strict: true,
       deny: ["**/.*"],
+      // السماح باستيراد حزم workspace خارج مجلد helpdesk (مثل lib/department-permissions)
+      allow: [path.resolve(import.meta.dirname, "..", "..")],
     },
   },
   preview: {

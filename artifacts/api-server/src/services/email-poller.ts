@@ -223,7 +223,7 @@ async function createTicketFromEmail(companyId: number, email: ParsedEmail) {
     type: "public",
   });
 
-  console.log(`[EmailPoller] Created ticket #${ticketNumber} from ${email.from} for company ${companyId}`);
+  console.log(`[EmailPoller] Created ticket #${ticket.ticket_number} from ${email.from} for company ${companyId}`);
 }
 
 export function startEmailPoller() {

@@ -1,11 +1,12 @@
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { db } from "@workspace/db";
-import { tickets, users, departments, notes, auditLogs, settings, notifications } from "@workspace/db";
-import { eq, and, or, like, sql, desc, count, type SQL } from "drizzle-orm";
-import { CreateTicketBody, UpdateTicketBody, UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
+import { tickets, users, departments, notes, auditLogs, notifications } from "@workspace/db";
+import { eq, and, or, like, sql, desc, asc, count, type SQL } from "drizzle-orm";
+import { UpdateTicketStatusBody, AssignTicketBody } from "@workspace/api-zod";
 import { authMiddleware, authOrApiKey } from "../middleware/auth";
 import { routeAIRequest } from "../services/ai-router";
-import { calculateBusinessHoursSLA, type BusinessHoursConfig } from "../utils/business-hours";
+import { getSlaDeadlineForCompany } from "../utils/sla-settings";
 
 interface ClassificationResult {
   department?: string;
@@ -14,6 +15,42 @@ interface ClassificationResult {
   tags?: string[];
   confidence?: string;
 }
+
+/** قيم القناة — مصدر واحد داخل هذا الملف لـ POST و PATCH (بدون الاعتماد على حزمة قد تُحمَّل نسخة قديمة منها) */
+const ticketChannelZ = z.enum(["whatsapp", "telegram", "email", "phone", "social", "chat"]);
+
+const createTicketBodySchema = z.object({
+  subject: z.string(),
+  customer_name: z.string(),
+  customer_phone: z.string().optional(),
+  customer_email: z.string().optional(),
+  order_number: z.string().optional(),
+  category: z.string().optional(),
+  channel: ticketChannelZ,
+  priority: z.enum(["low", "normal", "high", "urgent"]),
+  status: z.enum(["open", "progress", "waiting", "closed", "resolved"]).optional(),
+  department_id: z.number().optional(),
+  assigned_to: z.number().optional(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+/** نفس منطق UpdateTicketBody في api-zod لكن مضمّن هنا حتى يُقبل telegram عند تحديث التذكرة */
+const updateTicketBodySchema = z.object({
+  subject: z.string().optional(),
+  customer_name: z.string().optional(),
+  customer_phone: z.string().optional(),
+  customer_email: z.string().optional(),
+  order_number: z.string().optional(),
+  category: z.string().optional(),
+  channel: ticketChannelZ.optional(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
+  status: z.enum(["open", "progress", "waiting", "closed", "resolved"]).optional(),
+  department_id: z.number().nullish(),
+  assigned_to: z.number().nullish(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
 
 async function autoProcessTicket(companyId: number, ticketId: number, subject: string, description: string | null, customerName: string, userId: number) {
   await autoClassifyTicket(companyId, ticketId, subject, description, customerName, userId);
@@ -197,7 +234,7 @@ router.get("/tickets", authOrApiKey("tickets:read"), async (req, res) => {
 
 router.post("/tickets", authOrApiKey("tickets:write"), async (req, res) => {
   try {
-    const body = CreateTicketBody.parse(req.body);
+    const body = createTicketBodySchema.parse(req.body);
     const companyId = req.user!.company_id;
 
     const [maxTicket] = await db
@@ -207,21 +244,7 @@ router.post("/tickets", authOrApiKey("tickets:write"), async (req, res) => {
 
     const ticketNumber = (maxTicket?.max || 0) + 1;
 
-    const [companySettings] = await db.select().from(settings).where(eq(settings.company_id, companyId));
-    const slaHours = companySettings?.sla_default_hours || 24;
-    const now = new Date();
-    let slaDeadline: Date;
-
-    if (companySettings?.sla_business_hours_only) {
-      const bhConfig: BusinessHoursConfig = {
-        start: companySettings.business_hours_start || "09:00",
-        end: companySettings.business_hours_end || "17:00",
-        days: companySettings.business_days ? JSON.parse(companySettings.business_days) : [0, 1, 2, 3, 4],
-      };
-      slaDeadline = calculateBusinessHoursSLA(now, slaHours, bhConfig);
-    } else {
-      slaDeadline = new Date(now.getTime() + slaHours * 60 * 60 * 1000);
-    }
+    const slaDeadline = await getSlaDeadlineForCompany(companyId);
 
     const [ticket] = await db.insert(tickets).values({
       company_id: companyId,
@@ -276,8 +299,11 @@ router.post("/tickets", authOrApiKey("tickets:write"), async (req, res) => {
       created_at: ticket.created_at.toISOString(),
       updated_at: ticket.updated_at.toISOString(),
     });
-  } catch (e: any) {
-    return res.status(400).json({ message: e.message });
+  } catch (e: unknown) {
+    if (e instanceof z.ZodError) {
+      return res.status(400).json({ message: "خطأ في البيانات", issues: e.issues });
+    }
+    return res.status(400).json({ message: e instanceof Error ? e.message : String(e) });
   }
 });
 
@@ -319,6 +345,20 @@ router.get("/tickets/:id", authOrApiKey("tickets:read"), async (req, res) => {
 
     const notesCount = await db.select({ count: count() }).from(notes).where(eq(notes.ticket_id, id));
 
+    const [creatorRow] = await db
+      .select({ full_name: users.full_name })
+      .from(auditLogs)
+      .innerJoin(users, eq(auditLogs.user_id, users.id))
+      .where(
+        and(
+          eq(auditLogs.ticket_id, id),
+          eq(auditLogs.company_id, companyId),
+          eq(auditLogs.action, "ticket_created"),
+        ),
+      )
+      .orderBy(asc(auditLogs.created_at))
+      .limit(1);
+
     return res.json({
       ...ticket,
       tags: ticket.tags ? JSON.parse(ticket.tags) : null,
@@ -327,6 +367,7 @@ router.get("/tickets/:id", authOrApiKey("tickets:read"), async (req, res) => {
       created_at: ticket.created_at.toISOString(),
       updated_at: ticket.updated_at.toISOString(),
       notes_count: notesCount[0]?.count || 0,
+      created_by_name: creatorRow?.full_name ?? null,
     });
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
@@ -337,7 +378,7 @@ router.patch("/tickets/:id", authOrApiKey("tickets:write"), async (req, res) => 
   try {
     const id = parseInt(req.params.id as string);
     const companyId = req.user!.company_id;
-    const body = UpdateTicketBody.parse(req.body);
+    const body = updateTicketBodySchema.parse(req.body);
 
     const updateData: Partial<typeof tickets.$inferInsert> = { updated_at: new Date() };
     if (body.subject !== undefined) updateData.subject = body.subject;
@@ -388,8 +429,11 @@ router.patch("/tickets/:id", authOrApiKey("tickets:write"), async (req, res) => 
       created_at: updated.created_at.toISOString(),
       updated_at: updated.updated_at.toISOString(),
     });
-  } catch (e: any) {
-    return res.status(400).json({ message: e.message });
+  } catch (e: unknown) {
+    if (e instanceof z.ZodError) {
+      return res.status(400).json({ message: "خطأ في البيانات", issues: e.issues });
+    }
+    return res.status(400).json({ message: e instanceof Error ? e.message : String(e) });
   }
 });
 

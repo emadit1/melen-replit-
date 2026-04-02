@@ -75,6 +75,8 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@workspace/company-profile": "workspace:*",
+    "@workspace/department-permissions": "workspace:*",
     "date-fns-tz": "^3.2.0"
   }
 }

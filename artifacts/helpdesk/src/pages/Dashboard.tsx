@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useGetDashboardStats, useListTickets } from "@workspace/api-client-react";
+import { useGetDashboardStats, useListTickets, getGetDashboardStatsQueryKey } from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -39,7 +39,9 @@ const ALL_WIDGETS: WidgetDef[] = [
 const DEFAULT_ORDER = ALL_WIDGETS.filter(w => w.defaultVisible).map(w => w.id);
 
 export default function Dashboard() {
-  const { data: stats, isLoading, refetch } = useGetDashboardStats({ query: { refetchInterval: 60000 } });
+  const { data: stats, isLoading, refetch } = useGetDashboardStats({
+    query: { queryKey: getGetDashboardStatsQueryKey(), refetchInterval: 60000 },
+  });
   const { data: ticketsData } = useListTickets({ limit: 5 });
   const queryClient = useQueryClient();
 

@@ -1,11 +1,43 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { copilotConversations, copilotMessages, tickets, settings } from "@workspace/db";
+import { copilotConversations, copilotMessages, tickets } from "@workspace/db";
 import { eq, and, desc, count, sql } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import { streamAIRequest } from "../services/ai-router";
+import { streamAIRequest, flattenGeminiSdkErrorMessage } from "../services/ai-router";
+import { buildCopilotSanadSystemPrompt } from "../prompts/sanad-system-prompt";
+import { buildCopilotSallaCatalogBlock } from "../services/salla-catalog-context";
+import { clipContextPrompt, getCopilotKnowledgeBlock } from "../services/copilot-context-blocks";
 
 const router: IRouter = Router();
+
+/** نص آمن للواجهة — بدون JSON خام يُقطع فينتج `عذراً، {` */
+function toClientErrorMessage(e: unknown): string {
+  let raw = e instanceof Error ? e.message : String(e);
+  raw = raw.trim();
+  if (!raw) return "تعذّر إكمال الرد. تحقق من مفتاح الذكاء أو إعدادات المزود.";
+  const t = raw.startsWith("{") ? flattenGeminiSdkErrorMessage(raw) : raw;
+  if (!t) return "تعذّر إكمال الرد. تحقق من مفتاح الذكاء أو إعدادات المزود.";
+  if (t.startsWith("{")) {
+    try {
+      const j = JSON.parse(t) as { error?: { message?: string }; message?: string };
+      const m = j.error?.message || j.message;
+      if (m && typeof m === "string") {
+        return m.length > 900 ? `${m.slice(0, 900)}…` : m;
+      }
+    } catch {
+      /* ليس JSON صالحاً */
+    }
+  }
+  const noJsonTail = t.replace(/\{[\s\S]*$/, "").trim();
+  if (noJsonTail.length >= 12 && noJsonTail.length < t.length) {
+    return noJsonTail.length > 900 ? `${noJsonTail.slice(0, 900)}…` : noJsonTail;
+  }
+  const out = t.length > 900 ? `${t.slice(0, 900)}…` : t;
+  if (out.trim().startsWith("{")) {
+    return "خطأ من مزود الذكاء. جرّب COPILOT_GEMINI_MODEL=gemini-2.0-flash في .env أو راجع سجل الخادم.";
+  }
+  return out;
+}
 
 async function verifyConversationOwnership(convId: number, userId: number, companyId: number) {
   const [conv] = await db
@@ -139,11 +171,14 @@ router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, r
       content: content.trim(),
     });
 
-    const prevMessages = await db
+    const allMessages = await db
       .select()
       .from(copilotMessages)
       .where(eq(copilotMessages.conversation_id, convId))
       .orderBy(copilotMessages.created_at);
+
+    /** آخر 24 رسالة + تقليل خطر تجاوز حدود المزود (طلبات طويلة كانت تسبب 400/JSON خام) */
+    const prevMessages = allMessages.slice(-24);
 
     const ticketStats = await db
       .select({ total: count() })
@@ -155,28 +190,49 @@ router.post("/copilot/conversations/:id/messages", authMiddleware, async (req, r
       .from(tickets)
       .where(and(eq(tickets.company_id, companyId), eq(tickets.status, "open")));
 
-    const [companySettings] = await db.select({ company_info: settings.company_info }).from(settings).where(eq(settings.company_id, companyId));
-    const companyInfoBlock = companySettings?.company_info
-      ? `\n--- معلومات الشركة ---\n${companySettings.company_info}\n`
-      : "";
+    let systemContext: string;
+    try {
+      systemContext = await buildCopilotSanadSystemPrompt(
+        companyId,
+        { full_name: req.user!.full_name, role: req.user!.role },
+        { total: ticketStats[0]?.total ?? 0, open: openTickets[0]?.total ?? 0 },
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("[copilot] buildCopilotSanadSystemPrompt failed — using minimal prompt", msg);
+      systemContext =
+        `أنت «سند»، مساعد دعم عربي داخل لوحة ميلن للموظفين.\n` +
+        `تعذّر تحميل «سياسة العلامة» الكاملة من الإعدادات؛ أجب باختصار ومهنية بالعربية، واستخدم قاعدة المعرفة أدناه عند الصلة.\n`;
+    }
 
-    const systemContext = `أنت "سند"، المساعد الذكي لنظام ميلن للدعم الفني.
-أنت تتحدث مع ${req.user!.full_name} (${req.user!.role}).
-تستطيع الإجابة على أي سؤال عن النظام والبيانات.
+    /** كتلة سلة قبل قاعدة المعرفة حتى لا يخلط النموذج مقالات KB مع جداول API، ويُفضّل الأسعار الظاهرة في skus للمنتجات ذات المتغيرات */
+    try {
+      const sallaBlock = await buildCopilotSallaCatalogBlock(companyId, {
+        userMessage: content.trim(),
+      });
+      if (sallaBlock) {
+        systemContext += sallaBlock;
+        systemContext +=
+          "\n\n--- تذكير نهائي (Copilot) ---\n" +
+          "قسم «متجر سلة» أعلاه = **API سلة** فقط (ليس قاعدة المعرفة). لا تقل «شفت في قاعدة المعرفة» أبداً لبيانات منتج. " +
+          "إذا وُجدت أسعار/مخزون في سطر متغيرات أو SKU أو عبارة «يبدأ من» أو أرقام مع SAR/ر.س فهي بيانات كافية — انقلها كدعم فني/مبيعات ولا تعتذر عن «عدم وجود سعر». " +
+          "لخص للموظف بلغة حية: السعر، الرابط إن وُجد، طريقة الطلب (فتح رابط المنتج أو التصفح في التصنيف)، من دون تحويل تلقائي للهاتف إلا إن نقص السياق فعلاً. " +
+          "لا تستخدم قوالب تنكر المعلومات إذا ظهرت أرقام أو روابط في قسم سلة.\n";
+      }
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      console.warn("[copilot] Salla catalog context skipped:", m.slice(0, 200));
+    }
 
---- إحصائيات سريعة ---
-إجمالي التذاكر: ${ticketStats[0]?.total ?? 0}
-التذاكر المفتوحة: ${openTickets[0]?.total ?? 0}
-${companyInfoBlock}
-تذكر:
-- أجب دائماً باللغة العربية
-- كن ودوداً ومختصراً
-- إذا سُئلت عن بيانات لا تملكها، أخبر المستخدم بصدق
-- لا تجب على أسئلة لا تخص نظام الدعم أو منتجات الشركة`;
+    systemContext += await getCopilotKnowledgeBlock(companyId);
+    if (systemContext.length > 56_000) {
+      systemContext = `${systemContext.slice(0, 56_000)}\n\n[… تم اختصار تعليمات النظام وقاعدة المعرفة لتفادي تجاوز حد النموذج]`;
+    }
 
-    const conversationHistory = prevMessages
+    let conversationHistory = prevMessages
       .map((m) => `${m.role === "user" ? "المستخدم" : "سند"}: ${m.content}`)
       .join("\n");
+    conversationHistory = clipContextPrompt(conversationHistory, 48_000);
 
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
@@ -188,7 +244,7 @@ ${companyInfoBlock}
         taskType: "copilot",
         userId,
         systemPrompt: systemContext,
-        prompt: conversationHistory + `\nالمستخدم: ${content.trim()}`,
+        prompt: conversationHistory,
       },
       (text) => {
         res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
@@ -209,11 +265,24 @@ ${companyInfoBlock}
         res.end();
       },
     );
+    return;
   } catch (e: unknown) {
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error("[copilot/messages]", detail);
+    const safe = toClientErrorMessage(e);
     if (!res.headersSent) {
-      return res.status(500).json({ message: "حدث خطأ في معالجة الرسالة" });
+      return res.status(500).json({
+        message: "حدث خطأ في معالجة الرسالة",
+        detail: safe,
+      });
+    }
+    try {
+      res.write(`data: ${JSON.stringify({ error: true, message: safe })}\n\n`);
+    } catch {
+      /* ignore */
     }
     res.end();
+    return;
   }
 });
 

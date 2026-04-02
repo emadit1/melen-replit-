@@ -5,6 +5,15 @@ import { BarChart3, Cpu, Zap, Bot, TrendingUp, Activity } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, CartesianGrid } from "recharts";
 import { apiFetch } from "@/lib/api";
 
+interface AiDashboardStats {
+  total_requests?: number;
+  auto_reply_count?: number;
+  automation_rate?: number;
+  by_provider?: { provider: string; total: number }[];
+  by_task?: { task_type: string; total: string; total_input_tokens?: string; total_output_tokens?: string }[];
+  recent_usage?: { date?: string; total: number; total_tokens: number }[];
+}
+
 const TASK_LABELS: Record<string, string> = {
   classify: "التصنيف",
   suggest_reply: "اقتراح رد",

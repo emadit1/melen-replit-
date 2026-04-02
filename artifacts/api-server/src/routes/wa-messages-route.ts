@@ -108,8 +108,13 @@ router.post("/wa/send", authMiddleware, async (req, res) => {
             text: { body: body.message },
           }),
         });
-        const waData = await waRes.json();
-      } catch {}
+        if (!waRes.ok) {
+          const waData = await waRes.json().catch(() => ({}));
+          console.error("[wa/send] Graph API error:", waRes.status, waData);
+        }
+      } catch (e) {
+        console.error("[wa/send] fetch failed:", e);
+      }
     }
 
     const [msg] = await db.insert(waMessages).values({
@@ -166,14 +171,46 @@ router.patch("/wa/conversations/:phone/assign", authMiddleware, async (req, res)
 router.post("/wa/send-test", authMiddleware, requireRole("admin"), async (req, res) => {
   try {
     const companyId = req.user!.company_id;
-    const [settingsRow] = await db.select().from(settings).where(eq(settings.company_id, companyId));
+    const [settingsRow] = await db
+      .select({
+        wa_access_token: settings.wa_access_token,
+        wa_phone_number_id: settings.wa_phone_number_id,
+        wa_test_phone: settings.wa_test_phone,
+      })
+      .from(settings)
+      .where(eq(settings.company_id, companyId));
 
-    const waToken = settingsRow?.wa_access_token || process.env.WA_TOKEN;
-    const phoneNumberId = settingsRow?.wa_phone_number_id || process.env.WA_PHONE_NUMBER_ID;
-    const testPhone = settingsRow?.wa_test_phone;
+    const body = req.body != null && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const toFromRequest =
+      typeof body.to === "string"
+        ? body.to.trim()
+        : typeof body.wa_test_phone === "string"
+          ? body.wa_test_phone.trim()
+          : "";
+
+    const phoneNumberIdFromBody =
+      typeof body.phone_number_id === "string"
+        ? body.phone_number_id.trim()
+        : typeof body.wa_phone_number_id === "string"
+          ? body.wa_phone_number_id.trim()
+          : "";
+    const accessTokenFromBody = typeof body.access_token === "string" ? body.access_token.trim() : "";
+    const messageFromBody =
+      typeof body.message === "string"
+        ? body.message.trim().slice(0, 4096)
+        : typeof body.text === "string"
+          ? body.text.trim().slice(0, 4096)
+          : "";
+    const previewText = messageFromBody || "أهلاً بيك 👋 — رسالة تجريبية من نظام ميلن.";
+
+    const waToken = accessTokenFromBody || settingsRow?.wa_access_token || process.env.WA_TOKEN;
+    const phoneNumberId = phoneNumberIdFromBody || settingsRow?.wa_phone_number_id || process.env.WA_PHONE_NUMBER_ID;
+    const testPhone = (toFromRequest || settingsRow?.wa_test_phone || "").trim();
 
     if (!testPhone) {
-      return res.status(400).json({ message: "لم يتم تحديد رقم الاختبار في الإعدادات" });
+      return res.status(400).json({
+        message: "أدخل «رقم الاختبار (المستلم)» في تبويب واتساب ثم جرّب الإرسال أو احفظ الإعدادات.",
+      });
     }
     if (!waToken || !phoneNumberId) {
       return res.status(400).json({ message: "إعدادات واتساب غير مكتملة (Phone Number ID أو Access Token)" });
@@ -189,7 +226,7 @@ router.post("/wa/send-test", authMiddleware, requireRole("admin"), async (req, r
         messaging_product: "whatsapp",
         to: testPhone.replace(/\D/g, ""),
         type: "text",
-        text: { body: "رسالة تجريبية من نظام ميلين - WhatsApp Test Message" },
+        text: { body: previewText },
       }),
     });
     const waData = await waRes.json();

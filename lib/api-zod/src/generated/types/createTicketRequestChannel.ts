@@ -11,6 +11,7 @@ export type CreateTicketRequestChannel =
 
 export const CreateTicketRequestChannel = {
   whatsapp: "whatsapp",
+  telegram: "telegram",
   email: "email",
   phone: "phone",
   social: "social",

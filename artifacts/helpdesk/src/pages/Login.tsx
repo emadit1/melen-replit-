@@ -5,7 +5,8 @@ import { Lock, Mail, Loader2, ArrowLeft } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { BackendStatusBanner } from "@/components/auth/BackendStatusBanner";
-import { humanizeApiError } from "@/lib/authErrors";
+import { humanizeApiError, isBackendUnreachableMessage } from "@/lib/authErrors";
+import type { BackendReachable } from "@/components/auth/BackendStatusBanner";
 
 function formatLoginError(err: unknown): string {
   if (err && typeof err === "object" && "data" in err) {
@@ -27,6 +28,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [backendReachable, setBackendReachable] = useState<BackendReachable>(null);
   const [, setLocation] = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,7 +39,13 @@ export default function Login() {
       await login({ email, password });
       setLocation("/");
     } catch (err) {
-      setError(humanizeApiError(formatLoginError(err)));
+      const msg = humanizeApiError(formatLoginError(err));
+      /** لا نكرر نفس شرح «شغّل الـ API» في صندوق أحمر إذا الشريط أعلاه يقول إن الـ API متوقف */
+      if (backendReachable === false && isBackendUnreachableMessage(msg)) {
+        setError("");
+      } else {
+        setError(msg);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -45,7 +53,7 @@ export default function Login() {
 
   return (
     <AuthShell
-      topSlot={<BackendStatusBanner />}
+      topSlot={<BackendStatusBanner onReachableChange={setBackendReachable} />}
       title={
         <>
           مرحباً بك في{" "}

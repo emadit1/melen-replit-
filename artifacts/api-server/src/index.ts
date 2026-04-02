@@ -1,3 +1,5 @@
+import "./load-env";
+import { sql } from "drizzle-orm";
 import { db, companies } from "@workspace/db";
 import app from "./app";
 import { startReportScheduler } from "./services/report-scheduler";
@@ -11,6 +13,20 @@ const port = Number(rawPort);
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
+
+/** يطابق lib/db/sql/add_company_profile_column.sql — بدون هذا العمود تفشل استعلامات سند/الإعدادات */
+async function ensureSettingsCompanyProfileColumn(): Promise<void> {
+  try {
+    await db.execute(
+      sql`ALTER TABLE settings ADD COLUMN IF NOT EXISTS company_profile text`,
+    );
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("[schema] settings.company_profile:", msg.slice(0, 400));
+  }
+}
+
+await ensureSettingsCompanyProfileColumn();
 
 app.listen(port, async () => {
   console.log(`Server listening on port ${port}`);

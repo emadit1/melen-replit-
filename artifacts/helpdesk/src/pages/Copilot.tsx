@@ -21,6 +21,199 @@ interface Message {
   created_at: string;
 }
 
+/** يزيل لاحقة `: { "error":` الطويلة بعد رسالة الخادم العربية */
+function stripNestedJsonAfterColon(raw: string): string {
+  const marker = "حدث خطأ في معالجة الرسالة:";
+  const i = raw.indexOf(marker);
+  if (i === -1) return raw;
+  const rest = raw.slice(i + marker.length).trim();
+  if (!rest.startsWith("{")) return raw;
+  try {
+    const j = JSON.parse(rest) as { error?: { message?: string }; message?: string };
+    const inner = j.error?.message || j.message;
+    if (inner && typeof inner === "string") {
+      return `${marker} ${inner}`;
+    }
+  } catch {
+    /* تجاهل */
+  }
+  const one = rest.replace(/\s+/g, " ").trim();
+  return `${marker} ${one.length > 400 ? `${one.slice(0, 400)}…` : one}`;
+}
+
+/** يستخرج وصفاً قصيراً من جسم JSON الطويل (Gemini/Groq/OpenAI) */
+function extractProviderErrorMessage(raw: string): string {
+  const pre = stripNestedJsonAfterColon(raw);
+  const t = pre.trim();
+  if (t.startsWith("{")) {
+    try {
+      const j = JSON.parse(t) as { error?: { message?: string }; message?: string };
+      if (j.error?.message && typeof j.error.message === "string") return j.error.message;
+      if (typeof j.message === "string" && j.message.length < 800) return j.message;
+    } catch {
+      /* ليس JSON كاملاً */
+    }
+  }
+  const nested = pre.match(/\{[\s\S]*"error"\s*:\s*\{[\s\S]*"message"\s*:\s*"([^"]{1,600})/);
+  if (nested?.[1]) {
+    return nested[1].replace(/\\n/g, "\n");
+  }
+  return pre;
+}
+
+/** يزيل أي `{` أو JSON مكسور يبقى في نص الخطأ — يمنع عرض «عذراً، { \» في الواجهة */
+function scrubJsonArtifacts(s: string): string {
+  const t = s.trim();
+  if (!t) {
+    return "تعذّر الاتصال بمزود الذكاء. تحقق من تشغيل الـ API ومفتاح Gemini.";
+  }
+  /** خطأ وُضع أمامه «عذراً،» ثم بقي JSON — شائع في تدفق الاستثناءات */
+  if (/^عذراً،\s*[\{\[]/.test(t) || /^تعذّر[^،]*،\s*[\{\[]/.test(t)) {
+    return "تعذّر إكمال الرد. تحقق من مفتاح Gemini وتشغيل الـ API، أو جرّب محادثة أقصر.";
+  }
+  if (t.startsWith("{") || t.startsWith("[")) {
+    try {
+      const j = JSON.parse(t) as {
+        error?: { message?: unknown; code?: unknown; status?: unknown; details?: unknown };
+        message?: unknown;
+      };
+      const em = j.error?.message;
+      if (typeof em === "string" && em.trim()) return em.length > 1200 ? `${em.slice(0, 1200)}…` : em;
+      if (typeof j.message === "string" && j.message.trim()) return j.message.length > 1200 ? `${j.message.slice(0, 1200)}…` : j.message;
+      if (j.error) {
+        const bits: string[] = [];
+        if (j.error.status != null) bits.push(`status: ${String(j.error.status)}`);
+        if (j.error.code != null) bits.push(`code: ${String(j.error.code)}`);
+        if (j.error.details != null) {
+          let d =
+            typeof j.error.details === "string"
+              ? j.error.details
+              : JSON.stringify(j.error.details);
+          if (d.length > 600) d = `${d.slice(0, 600)}…`;
+          bits.push(d);
+        }
+        if (bits.length) return `Google API — ${bits.join(" | ")}`.slice(0, 1200);
+        return (
+          "Google API — لم يُرفق وصف نصي للخطأ؛ غالباً النموذج غير متاح لهذا المفتاح أو الطلب مرفوض. " +
+          "جرّب COPILOT_GEMINI_MODEL=gemini-2.0-flash أو راجع Google AI Studio."
+        );
+      }
+    } catch {
+      /* ليس JSON كاملاً */
+    }
+    const quoted = t.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (quoted?.[1]) return quoted[1].replace(/\\n/g, "\n").slice(0, 1200);
+    return (
+      "تعذّر استخراج نص الخطأ من رد المزود (JSON غير متوقع). " +
+      "افتح طرفية الـ API وابحث عن [copilot/messages] لمعرفة السبب — لا يُفترض دائماً أن المفتاح خاطئ."
+    );
+  }
+  if (/^[\{\[\\]/.test(t) || (t.length < 24 && /[\{\[]/.test(t))) {
+    return "تعذّر إكمال الرد. تحقق من المفتاح والشبكة، أو جرّب محادثة جديدة.";
+  }
+  return s;
+}
+
+/** رسالة مساعد قديمة في DB — لا نعرض نصوص تصحيح تقنية كأنها رد سند */
+function sanitizeAssistantContentForDisplay(content: string): string {
+  const c = content.trim();
+  if (/^عذراً،\s*[\{\[\\]/.test(c) || /^عذراً،\s*\{/.test(c)) {
+    return "لم يُحفظ هذا الرد بشكل صحيح سابقاً. أرسل رسالة جديدة.";
+  }
+  if (/JSON غير متوقع|طرفية الـ API|\[copilot\/messages\]|استخراج نص الخطأ من رد المزود/i.test(c)) {
+    return "حدث خطأ سابقاً مع المساعد — جرّب إرسال رسالة جديدة بعد التأكد من تشغيل الـ API.";
+  }
+  return content;
+}
+
+/** يُعرض في شريط تنبيه فقط — ليس كفقاعة مساعد */
+function userVisibleCopilotFailure(raw: string): string {
+  const s = scrubJsonArtifacts(formatCopilotUserError(raw)).trim();
+  if (!s) {
+    return "لم يكتمل الرد. تحقق أن خادم الـ API يعمل على المنفذ 8080 (نفس الجلسة التي تشغّل فيها Vite).";
+  }
+  /**
+   * لا تُستبدل رسائل الخادم المفيدة: كان نمط "استجابة خطأ بدون رسالة نصية" يطابق نصاً داخل
+   * `scrubJsonArtifacts` نفسه فيُخفى سبب Google الحقيقي ويظهر تنبيه عام فقط.
+   */
+  if (
+    /Gemini\s*\(/i.test(s) ||
+    /Google (Gemini )?API —/i.test(s) ||
+    s.includes("تجاوزت حصة") ||
+    s.includes("مفتاح Google") ||
+    s.includes("الخادم الخلفي غير يعمل") ||
+    s.includes("انتهت جلسة") ||
+    s.includes("Failed to fetch") ||
+    s.includes("ECONNREFUSED")
+  ) {
+    return s.length > 420 ? `${s.slice(0, 417)}…` : s;
+  }
+  if (/تعذّر استخراج نص الخطأ من رد المزود/i.test(s) && /JSON غير متوقع/i.test(s)) {
+    return "لم يكتمل الرد من مزود الذكاء. تحقق من AI_INTEGRATIONS_GEMINI_API_KEY في .env وأن الـ API يعمل على 8080.";
+  }
+  if (/JSON غير متوقع|طرفية الـ API|\[copilot\/messages\]/i.test(s)) {
+    return "لم يكتمل الرد. تحقق من تشغيل الـ API على 8080 ثم أعد المحاولة.";
+  }
+  return s.length > 360 ? `${s.slice(0, 357)}…` : s;
+}
+
+/** يختصر أخطاء مزود الذكاء دون إخفاء السبب الحقيقي (كان `{"error"` يُصنَّف كل الأخطاء كـ «حد استخدام») */
+function formatCopilotUserError(raw: string): string {
+  const readable = extractProviderErrorMessage(raw);
+  let text = readable.length < raw.length ? readable : raw;
+
+  if (
+    text.includes("الخادم الخلفي غير يعمل") ||
+    (text.includes("8080") && text.includes("README"))
+  ) {
+    return (
+      "انقطع الاتصال بالخادم مؤقتاً (غالباً الـ API توقف أو انتهت مهلة طلب طويل). " +
+      "جرّب: تحديث الصفحة، ثم إن لزم أعد تشغيل الـ API على المنفذ 8080. " +
+      "إذا ظهرت صفحة الدخول وكلمة المرور صحيحة، سجّل دخولك من جديد."
+    );
+  }
+  if (text.includes("غير مصرح") || text.includes("401")) {
+    return "انتهت جلسة تسجيل الدخول. سجّل الخروج ثم ادخل من جديد من صفحة الدخول.";
+  }
+  const low = text.toLowerCase();
+  if (
+    low.includes("failed to fetch") ||
+    low.includes("networkerror") ||
+    low.includes("load failed") ||
+    low.includes("econnrefused")
+  ) {
+    return "تعذر الوصول للخادم مؤقتاً. تحقق أن الـ API يعمل على http://127.0.0.1:8080 ثم حدّث الصفحة.";
+  }
+  if (
+    low.includes("429") ||
+    low.includes("quota") ||
+    low.includes("exceeded your current quota") ||
+    low.includes("resource_exhausted")
+  ) {
+    return (
+      "تجاوزت حصة Google Gemini أو حد الطلبات. هذا من حساب Google وليس من برومبت سند. " +
+      "الحلول: الانتظار ثم الإعادة، أو مراجعة الفوترة في Google AI Studio، " +
+      "أو أضف في .env مفتاح Groq أو xAI (GROQ_API_KEY / XAI_API_KEY)، " +
+      "أو من «إعدادات الذكاء → توجيه المهام» غيّر مهمة «المساعد سند» إلى نموذج آخر مع مفتاح صالح."
+    );
+  }
+  if (text.includes("تجاوزت حصة Google Gemini") || text.includes("مفتاح Google Gemini")) {
+    return scrubJsonArtifacts(text.length > 900 ? `${text.slice(0, 900)}…` : text);
+  }
+  /** رسالة عربية واضحة من الخادم — اعرضها كما هي */
+  if (text.includes("Gemini (") || text.includes("Grok") || text.includes("Groq") || text.includes("مفتاح")) {
+    return scrubJsonArtifacts(text.length > 1200 ? `${text.slice(0, 1200)}…` : text);
+  }
+  /** فقط حطام JSON بالغ القصر (مثلاً `{` لوحده) — لا تُستبدل رسائل الخادم المفيدة */
+  const tr = text.trim();
+  if (tr.length <= 6 && /^[\{\[]\\]*$/.test(tr)) {
+    text = "تعذّر عرض تفاصيل الخطأ. تحقق من تشغيل الـ API وأعد المحاولة.";
+  } else if (text.length > 900) {
+    text = `${text.slice(0, 900)}…`;
+  }
+  return scrubJsonArtifacts(text);
+}
+
 export default function Copilot() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -32,6 +225,8 @@ export default function Copilot() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
+  /** خطأ آخر طلب — شريط أعلى المحادثة، لا يُحفظ كرد من سند */
+  const [copilotError, setCopilotError] = useState<string | null>(null);
 
   const { data: stats } = useGetDashboardStats();
 
@@ -47,7 +242,8 @@ export default function Copilot() {
   });
 
   const createConversation = useMutation({
-    mutationFn: () => apiFetch("/copilot/conversations", { method: "POST" }),
+    mutationFn: (): Promise<Conversation> =>
+      apiFetch<Conversation>("/copilot/conversations", { method: "POST" }),
     onSuccess: (data: Conversation) => {
       queryClient.invalidateQueries({ queryKey: ["copilot-conversations"] });
       setActiveConvId(data.id);
@@ -76,6 +272,10 @@ export default function Copilot() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamText]);
 
+  useEffect(() => {
+    setCopilotError(null);
+  }, [activeConvId]);
+
   const handleSend = async () => {
     if (!input.trim() || streaming) return;
 
@@ -87,6 +287,7 @@ export default function Copilot() {
 
     const userMessage = input.trim();
     setInput("");
+    setCopilotError(null);
     setStreaming(true);
     setStreamText("");
 
@@ -110,11 +311,8 @@ export default function Copilot() {
     } catch (e) {
       setStreaming(false);
       setStreamText("");
-      const errMsg = e instanceof Error ? e.message : "خطأ غير معروف";
-      queryClient.setQueryData<Message[]>(["copilot-messages", convId], (old = []) => [
-        ...old,
-        { id: Date.now() + 1, role: "assistant", content: `عذراً، حدث خطأ: ${errMsg}`, created_at: new Date().toISOString() },
-      ]);
+      const raw = e instanceof Error ? e.message : "خطأ غير معروف";
+      setCopilotError(userVisibleCopilotFailure(raw));
     }
   };
 
@@ -154,7 +352,11 @@ export default function Copilot() {
 
   return (
     <div className="h-full flex flex-col relative -mx-4 md:-mx-6 lg:-mx-8 -my-4 md:-my-6 lg:-my-8">
-      <div className="flex flex-1 overflow-hidden">
+      <p className="shrink-0 px-4 md:px-6 lg:px-8 mb-3 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed rounded-xl border border-emerald-200/70 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/25 py-2.5">
+        <span className="font-bold text-emerald-800 dark:text-emerald-300">سند</span> يستخدم تعليمات ميلن من الخادم (<span className="font-mono text-[11px]">SANAD_MELEN…</span>) — مكوّنة لتذاكرنا وصندوق الوارد وقاعدة المعرفة، وليست أدوات ProactAI الخارجية. بيانات الشركة من{" "}
+        <span className="font-bold">الإعدادات → العلامة والشركة</span>.
+      </p>
+      <div className="flex flex-1 overflow-hidden min-h-0">
         {showMobileSidebar && (
           <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 md:hidden" onClick={() => setShowMobileSidebar(false)} />
         )}
@@ -243,6 +445,24 @@ export default function Copilot() {
             </button>
           </div>
 
+          {copilotError && (
+            <div
+              role="alert"
+              className="shrink-0 mx-4 md:mx-6 mt-3 rounded-xl border border-red-200 dark:border-red-800/80 bg-red-50 dark:bg-red-950/40 px-4 py-3 flex items-start gap-3 text-start"
+            >
+              <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <p className="text-sm text-red-900 dark:text-red-100 leading-relaxed flex-1">{copilotError}</p>
+              <button
+                type="button"
+                onClick={() => setCopilotError(null)}
+                className="shrink-0 text-red-600 dark:text-red-400 hover:opacity-80 text-lg leading-none px-1"
+                aria-label="إغلاق"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {!activeConvId && messages.length === 0 && !streaming && (
               <div className="flex flex-col items-center justify-center h-full text-center">
@@ -310,7 +530,9 @@ export default function Copilot() {
                     ? "bg-primary text-white rounded-br-md"
                     : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-bl-md"
                 }`}>
-                  <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                    {msg.role === "assistant" ? sanitizeAssistantContentForDisplay(msg.content) : msg.content}
+                  </p>
                 </div>
               </motion.div>
             ))}

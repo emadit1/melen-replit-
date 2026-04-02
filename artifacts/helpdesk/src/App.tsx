@@ -85,6 +85,9 @@ function Router() {
       <Route path="/knowledge-base">
         {() => <ProtectedRoute component={KnowledgeBase} />}
       </Route>
+      <Route path="/knowledge_base">
+        {() => <Redirect to="/knowledge-base" />}
+      </Route>
       <Route path="/copilot">
         {() => <ProtectedRoute component={Copilot} />}
       </Route>

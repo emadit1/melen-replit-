@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
 import { db } from "@workspace/db";
-import { users, companies, settings } from "@workspace/db";
+import { users, companies, settings, departments } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { LoginBody, GoogleLoginBody } from "@workspace/api-zod";
 import { authMiddleware, generateToken } from "../middleware/auth";
@@ -15,6 +15,46 @@ function toIsoString(value: unknown): string {
     if (!Number.isNaN(d.getTime())) return d.toISOString();
   }
   return new Date().toISOString();
+}
+
+async function getSessionUserPayload(userId: number) {
+  const [row] = await db
+    .select({
+      id: users.id,
+      full_name: users.full_name,
+      email: users.email,
+      role: users.role,
+      department_id: users.department_id,
+      avatar_url: users.avatar_url,
+      is_active: users.is_active,
+      phone_visible: users.phone_visible,
+      dark_mode: users.dark_mode,
+      created_at: users.created_at,
+      company_id: users.company_id,
+      department_permissions: departments.permissions,
+    })
+    .from(users)
+    .leftJoin(departments, eq(users.department_id, departments.id))
+    .where(eq(users.id, userId));
+
+  if (!row) return null;
+
+  const [company] = await db.select().from(companies).where(eq(companies.id, row.company_id));
+
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    email: row.email,
+    role: row.role,
+    department_id: row.department_id,
+    avatar_url: row.avatar_url,
+    is_active: row.is_active,
+    phone_visible: row.phone_visible ?? true,
+    dark_mode: row.dark_mode ?? false,
+    company_slug: company?.slug || "melen",
+    created_at: toIsoString(row.created_at),
+    department_permissions: row.department_permissions ?? null,
+  };
 }
 
 /** المتصفح يفتح الروابط بـ GET — تسجيل الدخول فعلياً بـ POST فقط */
@@ -54,19 +94,13 @@ router.post("/auth/login", async (req, res) => {
       dark_mode: user.dark_mode ?? false,
     });
 
+    const sessionUser = await getSessionUserPayload(user.id);
+    if (!sessionUser) {
+      return res.status(401).json({ message: "البريد أو كلمة المرور غير صحيحة" });
+    }
+
     return res.json({
-      user: {
-        id: user.id,
-        full_name: user.full_name,
-        email: user.email,
-        role: user.role,
-        department_id: user.department_id,
-        avatar_url: user.avatar_url,
-        is_active: user.is_active,
-        phone_visible: user.phone_visible ?? true,
-        dark_mode: user.dark_mode ?? false,
-        created_at: toIsoString(user.created_at),
-      },
+      user: sessionUser,
       token,
     });
   } catch (e: any) {
@@ -99,24 +133,9 @@ router.post("/auth/google", async (req, res) => {
 router.get("/auth/me", authMiddleware, async (req, res) => {
   try {
     const user = req.user!;
-    const [fullUser] = await db.select().from(users).where(eq(users.id, user.id));
-    if (!fullUser) return res.status(404).json({ message: "المستخدم غير موجود" });
-
-    const [company] = await db.select().from(companies).where(eq(companies.id, fullUser.company_id));
-
-    return res.json({
-      id: fullUser.id,
-      full_name: fullUser.full_name,
-      email: fullUser.email,
-      role: fullUser.role,
-      department_id: fullUser.department_id,
-      avatar_url: fullUser.avatar_url,
-      is_active: fullUser.is_active,
-      phone_visible: fullUser.phone_visible ?? true,
-      dark_mode: fullUser.dark_mode ?? false,
-      company_slug: company?.slug || "melen",
-      created_at: toIsoString(fullUser.created_at),
-    });
+    const payload = await getSessionUserPayload(user.id);
+    if (!payload) return res.status(404).json({ message: "المستخدم غير موجود" });
+    return res.json(payload);
   } catch (e: any) {
     return res.status(500).json({ message: e.message });
   }

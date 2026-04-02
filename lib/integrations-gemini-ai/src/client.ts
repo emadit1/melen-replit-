@@ -21,9 +21,19 @@ if (!isProd && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
   );
 }
 
+const geminiClientOptions = customBaseUrl
+  ? { httpOptions: { baseUrl: customBaseUrl } }
+  : {};
+
+/** مفتاح ديناميكي (لكل شركة) — لا يستخدم الـ singleton `ai`. */
+export function createGeminiClient(resolvedApiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: resolvedApiKey,
+    ...geminiClientOptions,
+  });
+}
+
 export const ai = new GoogleGenAI({
   apiKey,
-  ...(customBaseUrl
-    ? { httpOptions: { baseUrl: customBaseUrl } }
-    : {}),
+  ...geminiClientOptions,
 });

@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./create-ticket-body": "./src/create-ticket-body.ts",
+    "./department-bodies": "./src/department-bodies.ts",
+    "./generated/types": "./src/generated/types/index.ts"
   },
   "dependencies": {
     "zod": "catalog:"

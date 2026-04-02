@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2, Upload, X, Pipette, Plus, Edit3, Trash2, Save } from "lucide-react";
-import { useGetSettings, useUpdateSettings, useSendWaTestMessage } from "@workspace/api-client-react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { Palette, Clock, Key, MessageSquare, Shield, Globe, Send, CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Loader2, Upload, X, Pipette, Plus, Edit3, Trash2, Save, Bot, Copy, Briefcase } from "lucide-react";
+import { parseCompanyProfileJson, defaultMelenCompanyProfile, type CompanyProfileData } from "@workspace/company-profile";
+import { CompanyProfileFormSection } from "@/components/CompanyProfileFormSection";
+import { useGetSettings, useUpdateSettings } from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { useTour } from "@/context/TourContext";
 import { apiFetch } from "@/lib/api";
+import { Link } from "wouter";
 
 interface CannedResponse {
   id: number;
@@ -16,7 +19,7 @@ interface CannedResponse {
   created_at: string;
 }
 
-type TabId = "general" | "brand" | "hours" | "whatsapp" | "canned" | "security";
+type TabId = "general" | "brand" | "companyProfile" | "hours" | "whatsapp" | "telegram" | "canned" | "security";
 
 const TOUR_STEP_TAB_MAP: Record<string, TabId> = {
   "whatsapp-setup": "whatsapp",
@@ -24,13 +27,27 @@ const TOUR_STEP_TAB_MAP: Record<string, TabId> = {
   "business-hours": "hours",
 };
 
+/** أساس HTTPS فقط — إن وُجد سطر ngrok كاملاً (`https://… -> http://localhost:8080`) يُؤخذ الجزء الأول فقط. */
+function normalizeTelegramPublicBaseInput(raw: string): string {
+  const t = raw.trim();
+  if (!t) return "";
+  const first = t.split(/\s*(?:->|→)\s*/)[0]?.trim() ?? t;
+  try {
+    const u = new URL(first);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return first;
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    const m = t.match(/https:\/\/[^\s<>"']+/i);
+    return m ? m[0].replace(/\/$/, "") : first;
+  }
+}
+
 export default function Settings() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const [activeTab, setActiveTab] = useState<TabId>("general");
   const { data: settings, isLoading, refetch } = useGetSettings();
   const updateMutation = useUpdateSettings();
-  const testMessageMutation = useSendWaTestMessage();
   const { resetTour, isActive: tourActive, steps, currentStep } = useTour();
 
   useEffect(() => {
@@ -59,12 +76,49 @@ export default function Settings() {
   const [waAccessTokenSet, setWaAccessTokenSet] = useState(false);
   const [showAccessToken, setShowAccessToken] = useState(false);
 
+  const [tgBotUsername, setTgBotUsername] = useState("");
+  const [tgBotToken, setTgBotToken] = useState("");
+  const [tgTestChatId, setTgTestChatId] = useState("");
+  const [tgTokenSet, setTgTokenSet] = useState(false);
+  const [showTgToken, setShowTgToken] = useState(false);
+  const [tgWebhookSecret, setTgWebhookSecret] = useState<string | null>(null);
+  const [tgSetWebhookStatus, setTgSetWebhookStatus] = useState<"idle" | "loading" | "ok" | "err">("idle");
+  const [tgSetWebhookMsg, setTgSetWebhookMsg] = useState("");
+  const [tgTestStatus, setTgTestStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [tgTestError, setTgTestError] = useState("");
+  const [tgWebhookInfo, setTgWebhookInfo] = useState<string | null>(null);
+  const [tgWebhookInfoLoading, setTgWebhookInfoLoading] = useState(false);
+  const [tgSanadAutoReply, setTgSanadAutoReply] = useState(false);
+  /** نطاق HTTPS يدوي (محلي/ngrok) — يُحفظ في المتصفح لأن تليجرام لا يقبل localhost */
+  const [tgPublicBaseOverride, setTgPublicBaseOverride] = useState("");
+
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileData>(() => defaultMelenCompanyProfile());
+
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [testError, setTestError] = useState("");
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
+
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem("melen_telegram_public_base");
+      if (s) {
+        const n = normalizeTelegramPublicBaseInput(s);
+        setTgPublicBaseOverride(n);
+        if (n && n !== s) localStorage.setItem("melen_telegram_public_base", n);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const { data: tgSuggestedBase } = useQuery<{ base_url: string | null }>({
+    queryKey: ["telegram-suggested-public-base"],
+    queryFn: () => apiFetch("/telegram/suggested-public-base"),
+    enabled: isAdmin,
+  });
 
   const { data: cannedResponses = [] } = useQuery<CannedResponse[]>({
     queryKey: ["canned-responses"],
@@ -104,19 +158,55 @@ export default function Settings() {
       setWaPhoneNumberId(settings.wa_phone_number_id || "");
       setWaTestPhone(settings.wa_test_phone || "");
       setWaAccessTokenSet(settings.wa_access_token_set || false);
+      const s = settings as Record<string, unknown>;
+      setTgTestChatId(typeof s.telegram_test_chat_id === "string" ? s.telegram_test_chat_id : "");
+      setTgBotUsername(typeof s.telegram_bot_username === "string" ? s.telegram_bot_username : "");
+      setTgTokenSet(!!s.telegram_bot_token_set);
+      setTgWebhookSecret(typeof s.telegram_webhook_secret === "string" ? s.telegram_webhook_secret : null);
+      setTgSanadAutoReply(!!s.telegram_sanad_auto_reply);
+      const cp = (settings as { company_profile?: unknown }).company_profile;
+      const cpStr = typeof cp === "string" ? cp : cp != null ? JSON.stringify(cp) : null;
+      setCompanyProfile(parseCompanyProfileJson(cpStr));
     }
   }, [settings]);
 
   const tabs: { id: TabId; label: string; icon: any; adminOnly?: boolean }[] = [
     { id: "general", label: "إعدادات عامة", icon: Globe },
     { id: "brand", label: "هوية النظام", icon: Palette },
+    { id: "companyProfile", label: "ملف الشركة", icon: Briefcase, adminOnly: true },
     { id: "hours", label: "ساعات العمل", icon: Clock, adminOnly: false },
     { id: "whatsapp", label: "واتساب", icon: MessageSquare, adminOnly: true },
+    { id: "telegram", label: "تليجرام", icon: Bot, adminOnly: true },
     { id: "canned", label: "ردود جاهزة", icon: Key },
     { id: "security", label: "الأمان والجلسات", icon: Shield, adminOnly: true },
   ];
 
   const visibleTabs = tabs.filter(t => !t.adminOnly || isAdmin);
+
+  /** أولوية: VITE_PUBLIC_APP_URL → لصق ngrok في الحقل أدناه → ما يعيده الخادم (PUBLIC_APP_URL) → عنوان الصفحة */
+  const vitePublicAppUrl = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim().replace(/\/$/, "") || "";
+  const telegramPublicBase = useMemo(() => {
+    const clean = (s: string) => s.trim().replace(/\/$/, "");
+    if (vitePublicAppUrl) return clean(vitePublicAppUrl);
+    if (tgPublicBaseOverride.trim()) return clean(normalizeTelegramPublicBaseInput(tgPublicBaseOverride));
+    const fromServer = tgSuggestedBase?.base_url;
+    if (fromServer && fromServer.trim()) return clean(fromServer);
+    if (typeof window !== "undefined") return clean(window.location.origin);
+    return "";
+  }, [vitePublicAppUrl, tgPublicBaseOverride, tgSuggestedBase?.base_url]);
+
+  const tgWebhookBaseIsUnsafe = useMemo(() => {
+    const b = telegramPublicBase.toLowerCase();
+    return !b || b.startsWith("http://localhost") || b.startsWith("http://127.0.0.1");
+  }, [telegramPublicBase]);
+
+  const telegramBaseSourceLabel = vitePublicAppUrl
+    ? "من VITE_PUBLIC_APP_URL"
+    : tgPublicBaseOverride.trim()
+      ? "من الحقل اليدوي (متصفحك)"
+      : tgSuggestedBase?.base_url
+        ? "من الخادم (PUBLIC_APP_URL / Replit)"
+        : "من عنوان الصفحة الحالي";
 
   const handleSave = async () => {
     setSaveStatus("saving");
@@ -128,6 +218,14 @@ export default function Settings() {
         payload.brand_name = brandName;
         payload.brand_color = brandColor;
         payload.brand_logo = brandLogo;
+      } else if (activeTab === "companyProfile") {
+        await updateMutation.mutateAsync({
+          data: { company_profile: JSON.stringify(companyProfile) } as Record<string, string>,
+        });
+        await refetch();
+        setSaveStatus("saved");
+        setTimeout(() => setSaveStatus("idle"), 2000);
+        return;
       } else if (activeTab === "hours") {
         payload.business_hours_start = businessStart;
         payload.business_hours_end = businessEnd;
@@ -138,6 +236,22 @@ export default function Settings() {
         payload.wa_test_phone = waTestPhone;
         if (waVerifyToken) payload.wa_verify_token = waVerifyToken;
         if (waAccessToken) payload.wa_access_token = waAccessToken;
+      } else if (activeTab === "telegram") {
+        await apiFetch("/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(tgBotToken.trim() ? { telegram_bot_token: tgBotToken.trim() } : {}),
+            telegram_bot_username: tgBotUsername.trim() || null,
+            telegram_test_chat_id: tgTestChatId.trim() || null,
+            telegram_sanad_auto_reply: tgSanadAutoReply,
+          }),
+        });
+        await refetch();
+        setTgBotToken("");
+        setSaveStatus("saved");
+        setTimeout(() => setSaveStatus("idle"), 2000);
+        return;
       } else if (activeTab === "security") {
         payload.session_timeout_agent = sessionAgent;
         payload.session_timeout_supervisor = sessionSupervisor;
@@ -154,10 +268,26 @@ export default function Settings() {
   };
 
   const handleSendTest = async () => {
+    const to = waTestPhone.trim();
+    if (!to) {
+      setTestStatus("error");
+      setTestError("اكتب «رقم الاختبار (المستلم)» قبل الإرسال.");
+      setTimeout(() => setTestStatus("idle"), 4000);
+      return;
+    }
     setTestStatus("sending");
     setTestError("");
     try {
-      await testMessageMutation.mutateAsync();
+      await apiFetch("/wa/send-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to,
+          message: "أهلاً بيك 👋 — رسالة تجريبية من نظام ميلن.",
+          ...(waPhoneNumberId.trim() ? { phone_number_id: waPhoneNumberId.trim() } : {}),
+          ...(waAccessToken.trim() ? { access_token: waAccessToken.trim() } : {}),
+        }),
+      });
       setTestStatus("sent");
       setTimeout(() => setTestStatus("idle"), 3000);
     } catch (e) {
@@ -362,6 +492,14 @@ export default function Settings() {
             </section>
           )}
 
+          {activeTab === "companyProfile" && isAdmin && (
+            <CompanyProfileFormSection
+              companyProfile={companyProfile}
+              setCompanyProfile={setCompanyProfile}
+              showMelenDefaultsReset
+            />
+          )}
+
           {activeTab === "hours" && (
             <section className="space-y-6" data-tour="business-hours">
               <div className="max-w-md space-y-4">
@@ -407,6 +545,17 @@ export default function Settings() {
 
           {activeTab === "whatsapp" && isAdmin && (
             <section className="space-y-6">
+              <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/80 dark:bg-violet-950/30 p-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                <strong className="text-slate-900 dark:text-white">سند والواتساب:</strong> تعليمات الرد تُحمّل تلقائياً على الخادم — تحدث مع سند من{" "}
+                <Link href="/copilot" className="font-bold text-primary hover:underline">
+                  المساعد سند
+                </Link>
+                . الرسائل الواردة تظهر في{" "}
+                <Link href="/inbox" className="font-bold text-primary hover:underline">
+                  صندوق الوارد
+                </Link>
+                . زر «إرسال تجريبي» هنا لاختبار اتصال Meta فقط.
+              </div>
               <div className="max-w-lg space-y-5">
                 <div>
                   <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">Phone Number ID</label>
@@ -465,11 +614,13 @@ export default function Settings() {
                     value={waTestPhone}
                     onChange={e => setWaTestPhone(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-800 dark:text-white font-medium font-mono"
-                    placeholder="مثال: 966501234567"
+                    placeholder="مثال: 15551234567 أو +966501234567"
                     dir="ltr"
                     data-tour="test-phone"
                   />
-                  <p className="text-xs text-slate-400 mt-1">رقم الهاتف الذي ستُرسل إليه الرسائل التجريبية</p>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    الرقم الذي يستقبل رسالة الاختبار من واتساب (غالباً نفس الرقم المضاف كـ Test number في Meta، أو أي رقم مسموح لحسابك). زر «إرسال تجريبي» يستخدم القيم المكتوبة أعلاه حتى قبل «حفظ»؛ إن تركت Access Token فارغاً يُستخدم المفتاح المحفوظ.
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-3" data-tour="send-test">
@@ -496,6 +647,295 @@ export default function Settings() {
                     </span>
                   )}
                 </div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === "telegram" && isAdmin && (
+            <section className="space-y-6">
+              <div className="max-w-lg space-y-5">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  أنشئ بوتاً من <a href="https://t.me/BotFather" className="text-primary font-bold hover:underline" target="_blank" rel="noreferrer">BotFather</a>، انسخ <strong>رمز البوت</strong> (يبدأ عادة بـ <code className="font-mono text-xs">123456:ABC...</code>)، ثم احفظه هنا. للويبهوك تحتاج نطاقاً عاماً (HTTPS).
+                </p>
+
+                <div className="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/40 p-4 space-y-2">
+                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-100">
+                    النطاق العام HTTPS لمسار الويبهوك
+                  </label>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    على <strong>localhost</strong>: شغّل نفقاً مثل{" "}
+                    <code className="font-mono text-[11px] bg-white/80 dark:bg-slate-800 px-1 rounded">ngrok http 8080</code>{" "}
+                    (يوجّه لـ API حيث يوجد <code className="font-mono text-[11px]">/api</code>) ثم الصق <strong>رابط HTTPS فقط</strong> (مثل{" "}
+                    <code className="font-mono text-[11px]">https://xxxx.ngrok-free.dev</code>) — <strong>لا</strong> تلصق سطر الطرفية كاملاً مع{" "}
+                    <code className="font-mono text-[11px]">-&gt; localhost</code>. يُحفظ في هذا المتصفح فقط.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={tgPublicBaseOverride}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setTgPublicBaseOverride(v);
+                        try {
+                          if (v.trim()) localStorage.setItem("melen_telegram_public_base", v.trim());
+                          else localStorage.removeItem("melen_telegram_public_base");
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      onBlur={() => {
+                        const n = normalizeTelegramPublicBaseInput(tgPublicBaseOverride);
+                        if (n !== tgPublicBaseOverride) {
+                          setTgPublicBaseOverride(n);
+                          try {
+                            if (n) localStorage.setItem("melen_telegram_public_base", n);
+                            else localStorage.removeItem("melen_telegram_public_base");
+                          } catch {
+                            /* ignore */
+                          }
+                        }
+                      }}
+                      className="flex-1 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-700 rounded-lg py-2 px-3 text-sm font-mono text-slate-800 dark:text-white"
+                      placeholder="https://xxxx.ngrok-free.app"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTgPublicBaseOverride("");
+                        try {
+                          localStorage.removeItem("melen_telegram_public_base");
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className="text-xs font-bold text-sky-800 dark:text-sky-200 bg-sky-100 dark:bg-sky-900/60 px-3 py-2 rounded-lg shrink-0"
+                    >
+                      مسح النطاق اليدوي
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400" dir="ltr">
+                    <span className="text-slate-500 dark:text-slate-500">المفعّل للويبهوك:</span>{" "}
+                    <code className="font-mono break-all">{telegramPublicBase || "(فارغ)"}</code>
+                    <span className="text-slate-500 ms-1">— {telegramBaseSourceLabel}</span>
+                  </p>
+                </div>
+
+                {!tgWebhookBaseIsUnsafe && telegramPublicBase ? (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium rounded-lg bg-emerald-50 dark:bg-emerald-900/30 px-3 py-2 border border-emerald-200 dark:border-emerald-800" dir="ltr">
+                    Webhook base جاهز لـ HTTPS: <code className="font-mono">{telegramPublicBase}</code>
+                  </p>
+                ) : null}
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">اسم مستخدم البوت (Username)</label>
+                  <div className="relative">
+                    <span className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-400 text-sm font-mono" dir="ltr">
+                      @
+                    </span>
+                    <input
+                      type="text"
+                      value={tgBotUsername}
+                      onChange={(e) => setTgBotUsername(e.target.value.replace(/^@+/, "").replace(/\s/g, ""))}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 ps-8 pe-4 text-sm focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-800 dark:text-white font-medium font-mono"
+                      placeholder="MyCompanySupport_bot"
+                      dir="ltr"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">نفس الاسم الذي أنشأته في BotFather (بدون @ يُضاف تلقائياً). للتذكرة فقط وليس بديلاً عن الرمز.</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">رمز البوت (Bot Token)</label>
+                  <div className="relative">
+                    <input
+                      type={showTgToken ? "text" : "password"}
+                      value={tgBotToken}
+                      onChange={(e) => setTgBotToken(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 pe-12 text-sm focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-800 dark:text-white font-medium font-mono"
+                      placeholder={tgTokenSet ? "محفوظ — أدخل رمزاً جديداً للاستبدال" : "الصق رمز البوت من BotFather"}
+                      dir="ltr"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowTgToken(!showTgToken)}
+                      className="absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 hover:text-slate-600"
+                    >
+                      {showTgToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {tgTokenSet && !tgBotToken && (
+                    <p className="text-xs text-green-500 mt-1 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" /> تم حفظ رمز البوت
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
+                  <input
+                    id="tg-sanad-auto"
+                    type="checkbox"
+                    checked={tgSanadAutoReply}
+                    onChange={async (e) => {
+                      const v = e.target.checked;
+                      setTgSanadAutoReply(v);
+                      try {
+                        await apiFetch("/settings", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ telegram_sanad_auto_reply: v }),
+                        });
+                        await refetch();
+                      } catch {
+                        setTgSanadAutoReply(!v);
+                      }
+                    }}
+                    className="mt-1 rounded border-slate-300"
+                  />
+                  <label htmlFor="tg-sanad-auto" className="text-sm leading-relaxed cursor-pointer">
+                    <span className="font-bold text-slate-800 dark:text-slate-100">رد تلقائي بـ «سند» + سلة</span>
+                    <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs">
+                      عند تفعيل الويبهوك: يُولَّد رد كمساعد سند (نفس مهمة Copilot): سياسة العلامة وملف الشركة، بحث سلة، قاعدة المعرفة المنشورة، وآخر حتى 24 رسالة في نفس الدردشة كسياق. يُحفظ التفعيل فوراً عند وضع علامة هنا. يستهلك مزود الذكاء؛ يُنصح برمز سلة صالح وتفعيل Copilot في «إعدادات الذكاء».
+                    </p>
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">معرف دردشة الاختبار (Chat ID)</label>
+                  <input
+                    type="text"
+                    value={tgTestChatId}
+                    onChange={(e) => setTgTestChatId(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 text-sm focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-800 dark:text-white font-medium font-mono"
+                    placeholder="رقم معرفك أو المجموعة (للرسالة التجريبية)"
+                    dir="ltr"
+                  />
+                  <p className="text-xs text-slate-400 mt-1">أرسل رسالة لبوتك ثم استخدم @userinfobot لمعرفة chat id.</p>
+                </div>
+
+                {tgWebhookSecret && (
+                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 space-y-2">
+                    <p className="text-xs font-bold text-amber-900 dark:text-amber-200">مسار استقبال الويبهوك (انسخه أو سجّله تلقائياً)</p>
+                    <div className="flex items-center gap-2 bg-white dark:bg-slate-800 rounded-lg p-2 border border-amber-200 dark:border-amber-700">
+                      <code className="text-xs font-mono break-all flex-1" dir="ltr">
+                        {`${telegramPublicBase}/api/telegram/webhook/${tgWebhookSecret}`}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigator.clipboard.writeText(
+                            `${telegramPublicBase}/api/telegram/webhook/${tgWebhookSecret}`,
+                          )
+                        }
+                        className="text-amber-700 dark:text-amber-300 shrink-0"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={tgSetWebhookStatus === "loading"}
+                      onClick={async () => {
+                        setTgSetWebhookStatus("loading");
+                        setTgSetWebhookMsg("");
+                        try {
+                          const r = await apiFetch<{ message?: string; url?: string }>("/telegram/set-webhook", {
+                            method: "POST",
+                            body: JSON.stringify({ public_base_url: telegramPublicBase }),
+                          });
+                          setTgSetWebhookStatus("ok");
+                          setTgSetWebhookMsg(r?.message || "تم");
+                        } catch (e) {
+                          setTgSetWebhookStatus("err");
+                          setTgSetWebhookMsg(e instanceof Error ? e.message : "فشل");
+                        }
+                      }}
+                      className="text-sm font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 px-4 py-2 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-800/50 disabled:opacity-50"
+                    >
+                      {tgSetWebhookStatus === "loading" ? "جارٍ التسجيل…" : "تسجيل الويبهوك عند تليجرام (setWebhook)"}
+                    </button>
+                    {tgSetWebhookStatus === "ok" && <p className="text-xs text-green-600 font-bold">{tgSetWebhookMsg}</p>}
+                    {tgSetWebhookStatus === "err" && <p className="text-xs text-red-500 font-bold">{tgSetWebhookMsg}</p>}
+                    <button
+                      type="button"
+                      disabled={tgWebhookInfoLoading}
+                      onClick={async () => {
+                        setTgWebhookInfoLoading(true);
+                        setTgWebhookInfo(null);
+                        try {
+                          const j = await apiFetch<{
+                            ok?: boolean;
+                            result?: {
+                              url?: string;
+                              pending_update_count?: number;
+                              last_error_message?: string;
+                            };
+                          }>("/telegram/webhook-info");
+                          const r = j.result;
+                          const line = j.ok
+                            ? `URL: ${r?.url || "(فارغ)"}\nمعلّق: ${r?.pending_update_count ?? "—"}\nآخر خطأ: ${r?.last_error_message || "—"}`
+                            : JSON.stringify(j, null, 2);
+                          setTgWebhookInfo(line);
+                        } catch (e) {
+                          setTgWebhookInfo(e instanceof Error ? e.message : "فشل");
+                        } finally {
+                          setTgWebhookInfoLoading(false);
+                        }
+                      }}
+                      className="text-sm font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 px-4 py-2 rounded-lg hover:bg-amber-50 dark:hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      {tgWebhookInfoLoading ? "جارٍ الاستعلام…" : "التحقق من الويبهوك عند تليجرام"}
+                    </button>
+                    {tgWebhookInfo ? (
+                      <pre className="text-xs font-mono whitespace-pre-wrap break-all bg-white dark:bg-slate-800 p-2 rounded border border-amber-200 dark:border-amber-800" dir="ltr">
+                        {tgWebhookInfo}
+                      </pre>
+                    ) : null}
+                    {tgWebhookBaseIsUnsafe ? (
+                      <p className="text-xs text-red-600 dark:text-red-400 font-bold leading-relaxed">
+                        تليجرام لا يقبل ويبهوك على <code className="font-mono">localhost</code>. الصق أعلى صفحة HTTPS عام (ngrok أو نشر الإنتاج) ثم اضغط «تسجيل الويبهوك»، أو عيّن{" "}
+                        <code className="font-mono">PUBLIC_APP_URL</code> على الخادم.
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setTgTestStatus("sending");
+                      setTgTestError("");
+                      try {
+                        await apiFetch("/telegram/send-test", { method: "POST" });
+                        setTgTestStatus("sent");
+                        setTimeout(() => setTgTestStatus("idle"), 3000);
+                      } catch (e) {
+                        setTgTestStatus("error");
+                        setTgTestError(e instanceof Error ? e.message : "فشل");
+                        setTimeout(() => setTgTestStatus("idle"), 5000);
+                      }
+                    }}
+                    disabled={tgTestStatus === "sending"}
+                    className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg shadow-sky-600/20"
+                  >
+                    {tgTestStatus === "sending" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    إرسال تجريبي لتليجرام
+                  </button>
+                  {tgTestStatus === "sent" && (
+                    <span className="text-green-600 text-sm font-bold flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" /> تم الإرسال
+                    </span>
+                  )}
+                  {tgTestStatus === "error" && (
+                    <span className="text-red-500 text-sm font-medium flex items-center gap-1">
+                      <AlertCircle className="w-4 h-4" /> {tgTestError}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl">
+                  «إرسال تجريبي» يثبت اتصال البوت فقط (نفس نص الرسالة التجريبية دائماً). اختبار <strong>رد سند</strong>: أرسل أنت رسالة من تطبيق تليجرام للبوت بعد تفعيل «رد تلقائي سند + سلة».
+                </p>
               </div>
             </section>
           )}

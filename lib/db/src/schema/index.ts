@@ -5,6 +5,7 @@ export * from "./tickets";
 export * from "./notes";
 export * from "./notifications";
 export * from "./wa-messages";
+export * from "./telegram-messages";
 export * from "./settings";
 export * from "./attachments";
 export * from "./audit-logs";
